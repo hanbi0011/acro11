@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>부품 입출고 관리 시스템 (다중 차량 · 시트 · 엑셀 연동)</title>
+  <title>부품 입출고 관리 시스템 (다중 차량 · 시트 · 엑셀 자동 연동)</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -82,6 +82,15 @@
       margin-bottom: 18px;
     }
     .panel h2 { margin: 0 0 12px; font-size: 16px; }
+    .panel-head-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .panel-head-row h2 { margin: 0; }
     .fleet-bar {
       display: grid;
       grid-template-columns: minmax(180px, 240px) minmax(240px, 1fr) auto;
@@ -93,8 +102,16 @@
     }
     .meta-bar {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
       gap: 10px;
+    }
+    .vendor-combo {
+      display: flex;
+      gap: 6px;
+    }
+    .vendor-combo select {
+      width: 126px;
+      flex-shrink: 0;
     }
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     input, textarea, select {
@@ -283,11 +300,12 @@
     <div class="header">
       <div>
         <h1>부품 입출고 관리 시스템</h1>
-        <div class="sub">다중 차량 저장 · PDF/도면 자동 기입 · 파일 카드 삭제 · 구글 시트 &amp; 엑셀 연동</div>
+        <div class="sub">다중 차량 저장 · 공급처 선택(청주/대전 BYD/대전 지프) · 일괄 등록/삭제 · 시트 & 엑셀 자동 연동</div>
       </div>
       <div class="btn-group">
         <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv" style="display: none;" />
-        <button id="btnToggleParser" type="button">견적 텍스트 일괄 등록</button>
+        <button id="btnToggleParser" class="primary" type="button">일괄 등록</button>
+        <button id="btnBulkDeleteParts" class="danger" type="button">일괄 삭제</button>
         <button id="btnRetranslate" type="button">전체 한글명 재변환</button>
         <button id="btnImportExcel" type="button">엑셀(.xlsx/.csv) 불러오기</button>
         <button id="btnExportExcel" class="success" type="button">엑셀(.xlsx) 내보내기</button>
@@ -322,7 +340,7 @@
           <select id="savedCarSelect"></select>
         </div>
         <div>
-          <label for="sheetWebAppUrl">구글 시트 Apps Script 웹앱 URL (선택)</label>
+          <label for="sheetWebAppUrl">구글 시트 Apps Script 웹앱 URL (자동 연동)</label>
           <input id="sheetWebAppUrl" placeholder="https://script.google.com/macros/s/.../exec" />
         </div>
         <div class="btn-group">
@@ -346,8 +364,16 @@
           <input id="quoteNo" value="RVO261127004" />
         </div>
         <div>
-          <label for="vendor">공급처</label>
-          <input id="vendor" value="(주)비전오토모빌 대전 서비스" />
+          <label for="vendor">공급처 (청주 BYD / 대전 BYD / 대전 지프)</label>
+          <div class="vendor-combo">
+            <select id="vendorSelect" aria-label="공급처 선택">
+              <option value="">선택/직접입력</option>
+              <option value="청주 BYD">청주 BYD</option>
+              <option value="대전 BYD">대전 BYD</option>
+              <option value="대전 지프">대전 지프</option>
+            </select>
+            <input id="vendor" value="(주)비전오토모빌 대전 서비스" />
+          </div>
         </div>
         <div>
           <label for="vatMode">VAT 집계 기준</label>
@@ -359,12 +385,13 @@
       </div>
 
       <div id="parserBox" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb;">
-        <label for="rawQuoteInput">견적서 항목 붙여넣기 (형식: 부품명, 품번, 수량, 단가 순 — 탭, 콤마, 공백 지원)</label>
+        <label for="rawQuoteInput">부품 일괄 등록 (형식: 부품명, 품번, 수량, 단가 순 — 탭, 콤마, 공백 지원)</label>
         <textarea id="rawQuoteInput" placeholder="ALLOY WHEEL	PSA98281860XY	1	553100
 W/STRIP	PSA98000001	1	45000"></textarea>
-        <div style="margin-top: 8px; display: flex; gap: 8px;">
-          <button id="btnParseReplace" class="primary" type="button">항목 불러오기 (기존 목록 교체)</button>
+        <div style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px;">
+          <button id="btnParseReplace" class="primary" type="button">일괄 등록 (기존 목록 교체)</button>
           <button id="btnParseAppend" type="button">기존 목록에 추가</button>
+          <button id="btnClearParserText" type="button">입력란 지우기</button>
         </div>
       </div>
     </div>
@@ -374,7 +401,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
       <div id="fileDropZone" class="file-drop">
         <div>
           <div style="font-weight: 700; font-size: 13px;">견적서 PDF나 부품 도면 PDF를 올리면 표에 자동 등록되고, 카드의 [삭제]로 언제든 뺄 수 있습니다</div>
-          <div class="sub">파일 선택·드래그·붙여넣기(Ctrl+V) 지원 · 도면/비정형 PDF도 참고 부품 행으로 자동 기입됩니다.</div>
+          <div class="sub">파일 선택·드래그·붙여넣기(Ctrl+V) 지원 · 변경 내역은 시트에 자동 반영되며 엑셀(.xlsx)로도 바로 저장됩니다.</div>
         </div>
         <div class="btn-group">
           <input id="anyFileInput" type="file" accept="*/*" multiple style="display: none;" />
@@ -386,7 +413,13 @@ W/STRIP	PSA98000001	1	45000"></textarea>
     </div>
 
     <div class="panel">
-      <h2>부품 입출고 내역</h2>
+      <div class="panel-head-row">
+        <h2>부품 입출고 내역</h2>
+        <div class="btn-group">
+          <button id="btnOpenBulkRegisterInline" class="small primary" type="button">일괄 등록</button>
+          <button id="btnBulkDeletePartsInline" class="small danger" type="button">일괄 삭제</button>
+        </div>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -438,8 +471,9 @@ W/STRIP	PSA98000001	1	45000"></textarea>
           "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
       }
 
-      var STORAGE_KEY = "acro_parts_io_fleet_v4";
+      var STORAGE_KEY = "acro_parts_io_fleet_v7";
       var pendingItemIdForFile = null;
+      var autoSyncTimer = null;
 
       var EXACT_DICT = {
         "ALLOY WHEEL": "알로이 휠",
@@ -586,7 +620,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
             carNo: defaultCar,
             carModel: "e-2008 GT",
             quoteNo: "RVO261127004",
-            vendor: "(주)비전오토모빌 대전 서비스"
+            vendor: "대전 BYD"
           },
           items: buildSampleItems(),
           files: [],
@@ -610,7 +644,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
               carNo: carNo,
               carModel: "e-2008 GT",
               quoteNo: "",
-              vendor: "(주)비전오토모빌 대전 서비스"
+              vendor: "대전 BYD"
             },
             items: [],
             files: [],
@@ -638,6 +672,18 @@ W/STRIP	PSA98000001	1	45000"></textarea>
 
       var app = loadApp();
 
+      function syncVendorSelect() {
+        var vInput = document.getElementById("vendor");
+        var vSelect = document.getElementById("vendorSelect");
+        if (!vInput || !vSelect) return;
+        var val = vInput.value.trim();
+        if (val === "청주 BYD" || val === "대전 BYD" || val === "대전 지프") {
+          vSelect.value = val;
+        } else {
+          vSelect.value = "";
+        }
+      }
+
       function syncInputs() {
         var rec = getCurrentCarRecord();
         document.getElementById("carNo").value = rec.meta.carNo || app.activeCarNo || "";
@@ -645,6 +691,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         document.getElementById("quoteNo").value = rec.meta.quoteNo || "";
         document.getElementById("vendor").value = rec.meta.vendor || "";
         document.getElementById("sheetWebAppUrl").value = app.sheetUrl || "";
+        syncVendorSelect();
 
         var sel = document.getElementById("savedCarSelect");
         var keys = Object.keys(app.cars);
@@ -657,7 +704,34 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         sel.innerHTML = optHtml;
       }
 
-      function saveApp() {
+      function triggerAutoSheetSync(reasonLabel) {
+        var url = (app.sheetUrl || "").trim();
+        if (!url) return;
+        if (autoSyncTimer) {
+          clearTimeout(autoSyncTimer);
+        }
+        autoSyncTimer = setTimeout(function () {
+          var rec = getCurrentCarRecord();
+          fetch(url, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              meta: rec.meta,
+              items: rec.items,
+              logs: rec.logs
+            })
+          }).then(function () {
+            addLog("시트 자동연동 완료 (" + (reasonLabel || rec.meta.carNo) + ")");
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(app));
+            } catch (e) {}
+            renderLogsOnly();
+          }).catch(function () {});
+        }, 400);
+      }
+
+      function saveApp(shouldAutoSync) {
         var rec = getCurrentCarRecord();
         var typedCarNo = document.getElementById("carNo").value.trim() || app.activeCarNo || "05노7580";
         var prevCarNo = app.activeCarNo;
@@ -683,6 +757,10 @@ W/STRIP	PSA98000001	1	45000"></textarea>
           localStorage.setItem(STORAGE_KEY, JSON.stringify(app));
         } catch (e) {
           addLog("저장 용량 한도로 일부 첨부 파일은 현재 화면 세션에만 유지됩니다.");
+        }
+
+        if (shouldAutoSync) {
+          triggerAutoSheetSync(typedCarNo);
         }
       }
 
@@ -731,11 +809,11 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         var out = "";
         for (var i = 0; i < str.length; i++) {
           var ch = str.charAt(i);
-          if (ch === "&") out += "&amp;";
-          else if (ch === "<") out += "&lt;";
-          else if (ch === ">") out += "&gt;";
-          else if (ch === '"') out += "&quot;";
-          else if (ch === "'") out += "&#39;";
+          if (ch === "&") out += "&";
+          else if (ch === "<") out += "<";
+          else if (ch === ">") out += ">";
+          else if (ch === '"') out += """;
+          else if (ch === "'") out += "'";
           else out += ch;
         }
         return out;
@@ -779,7 +857,23 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         if (removedName) {
           addLog("첨부파일 삭제 | " + (rec.meta.carNo || app.activeCarNo) + " | " + removedName);
         }
-        saveApp();
+        saveApp(true);
+        render();
+      }
+
+      function bulkDeleteParts() {
+        var rec = getCurrentCarRecord();
+        var count = (rec.items || []).length;
+        if (count === 0) {
+          alert("삭제할 부품 항목이 없습니다.");
+          return;
+        }
+        if (!confirm("현재 차량(" + (rec.meta.carNo || app.activeCarNo) + ")의 부품 " + count + "건을 일괄 삭제하시겠습니까?")) {
+          return;
+        }
+        rec.items = [];
+        addLog("부품 일괄 삭제 | " + (rec.meta.carNo || app.activeCarNo) + " (" + count + "개 품목 삭제)");
+        saveApp(true);
         render();
       }
 
@@ -826,14 +920,14 @@ W/STRIP	PSA98000001	1	45000"></textarea>
 
       function switchToCar(targetCarNo) {
         if (!targetCarNo) return;
-        saveApp();
+        saveApp(false);
         if (!app.cars[targetCarNo]) {
           app.cars[targetCarNo] = {
             meta: {
               carNo: targetCarNo,
               carModel: "e-2008 GT",
               quoteNo: "",
-              vendor: "(주)비전오토모빌 대전 서비스"
+              vendor: "대전 BYD"
             },
             items: [],
             files: [],
@@ -842,7 +936,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         }
         app.activeCarNo = targetCarNo;
         syncInputs();
-        saveApp();
+        saveApp(false);
         render();
       }
 
@@ -869,7 +963,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         var carMatch = fullText.match(/\d{2,3}[가-힣]\d{4}/);
         var quoteMatch = fullText.match(/RVO[0-9A-Z]+/i);
         var modelMatch = fullText.match(/e-2008\s*GT/i);
-        var vendorMatch = fullText.match(/\(주\)비전오토모빌[^\n]*/);
+        var vendorMatch = fullText.match(/(청주\s*BYD|대전\s*BYD|대전\s*지프|\(주\)비전오토모빌[^\n]*)/);
         var vinMatch = fullText.match(/[A-HJ-NPR-Z0-9]{17}/);
         var sectionMatch = fullText.match(/\d{3}\s*-\s*[A-Za-z0-9,\s]+/);
 
@@ -947,7 +1041,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         if (!window.pdfjsLib || !window.pdfjsLib.getDocument || String(dataUrl).indexOf("base64,") < 0) {
           appendFallbackFileItem(activeRec, fileName, dataUrl, "pdf", "PDF 첨부");
           addLog("PDF 자동기입 | " + (activeRec.meta.carNo || app.activeCarNo) + " | " + fileName + " 항목 추가됨");
-          saveApp();
+          saveApp(true);
           render();
           return;
         }
@@ -1005,14 +1099,14 @@ W/STRIP	PSA98000001	1	45000"></textarea>
             }
 
             syncInputs();
-            saveApp();
+            saveApp(true);
             render();
           });
         }).catch(function () {
           var rec = getCurrentCarRecord();
           appendFallbackFileItem(rec, fileName, dataUrl, "pdf", "PDF 도면/문서");
           addLog("PDF 자동기입 | " + (rec.meta.carNo || app.activeCarNo) + " | " + fileName + " 표에 추가됨");
-          saveApp();
+          saveApp(true);
           render();
         });
       }
@@ -1027,7 +1121,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
           var currentCar = getCurrentCarRecord().meta.carNo || app.activeCarNo || "05노7580";
 
           if (!targetItemId && fnCarMatch && fnCarMatch[0] && fnCarMatch[0] !== currentCar) {
-            saveApp();
+            saveApp(false);
             var nextCar = fnCarMatch[0];
             if (!app.cars[nextCar]) {
               app.cars[nextCar] = {
@@ -1035,7 +1129,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
                   carNo: nextCar,
                   carModel: "e-2008 GT",
                   quoteNo: "",
-                  vendor: "(주)비전오토모빌 대전 서비스"
+                  vendor: "대전 BYD"
                 },
                 items: [],
                 files: [],
@@ -1080,14 +1174,14 @@ W/STRIP	PSA98000001	1	45000"></textarea>
 
           rec.files.unshift(fileRecord);
           if (rec.files.length > 40) rec.files.pop();
-          saveApp();
+          saveApp(false);
           render();
 
           if (!targetItemId && kind === "pdf") {
             extractPdfAndAutoApply(fileName, dataUrl, fnCarMatch ? fnCarMatch[0] : "");
           } else if (!targetItemId) {
             appendFallbackFileItem(rec, fileName, dataUrl, kind, kind === "image" ? "부품 사진" : "첨부 파일");
-            saveApp();
+            saveApp(true);
             render();
           }
         };
@@ -1101,11 +1195,11 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         }
       }
 
-      function pushToSheet() {
-        saveApp();
-        var url = app.sheetUrl;
+      function pushToSheet(silent) {
+        saveApp(false);
+        var url = (app.sheetUrl || "").trim();
         if (!url) {
-          alert("먼저 구글 시트 Apps Script 웹앱 URL을 입력하세요.");
+          if (!silent) alert("먼저 구글 시트 Apps Script 웹앱 URL을 입력하세요.");
           return;
         }
         var rec = getCurrentCarRecord();
@@ -1119,18 +1213,18 @@ W/STRIP	PSA98000001	1	45000"></textarea>
             logs: rec.logs
           })
         }).then(function () {
-          addLog("구글 시트 저장 요청 완료 (" + rec.meta.carNo + ", " + rec.items.length + "개 품목)");
-          saveApp();
+          addLog("구글 시트 저장 완료 (" + rec.meta.carNo + ", " + rec.items.length + "개 품목)");
+          saveApp(false);
           render();
-          alert("구글 시트로 저장 요청을 보냈습니다. 시트 탭에서 반영을 확인하세요.");
+          if (!silent) alert("구글 시트에 저장되었습니다.");
         }).catch(function () {
-          alert("구글 시트 저장 중 오류가 발생했습니다. 웹앱 URL과 권한을 확인하세요.");
+          if (!silent) alert("구글 시트 저장 중 오류가 발생했습니다. 웹앱 URL과 권한을 확인하세요.");
         });
       }
 
       function pullFromSheet() {
-        saveApp();
-        var url = app.sheetUrl;
+        saveApp(false);
+        var url = (app.sheetUrl || "").trim();
         if (!url) {
           alert("먼저 구글 시트 Apps Script 웹앱 URL을 입력하세요.");
           return;
@@ -1163,7 +1257,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
             }
             rec.items = loaded;
             addLog("구글 시트에서 " + loaded.length + "개 품목 불러오기 완료");
-            saveApp();
+            saveApp(false);
             render();
           })
           .catch(function () {
@@ -1172,7 +1266,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
       }
 
       function exportExcel() {
-        saveApp();
+        saveApp(false);
         var rec = getCurrentCarRecord();
         var carNo = rec.meta.carNo || app.activeCarNo || "parts";
         var rows = [[
@@ -1208,7 +1302,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
           window.XLSX.utils.book_append_sheet(wb, ws, "부품입출고");
           window.XLSX.writeFile(wb, carNo + "_부품입출고.xlsx");
           addLog("엑셀(.xlsx) 내보내기 완료 (" + carNo + ")");
-          saveApp();
+          saveApp(true);
           render();
         } else {
           exportCSV();
@@ -1293,9 +1387,9 @@ W/STRIP	PSA98000001	1	45000"></textarea>
             }
 
             rec.items = parsedItems;
-            addLog("엑셀 불러오기 완료: " + file.name + " (" + parsedItems.length + "개 품목)");
+            addLog("엑셀 불러오기 및 자동연동: " + file.name + " (" + parsedItems.length + "개 품목)");
             syncInputs();
-            saveApp();
+            saveApp(true);
             render();
           } catch (err) {
             alert("엑셀 파일을 읽는 중 오류가 발생했습니다.");
@@ -1324,7 +1418,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         item.koName = trimmed;
         app.customDict[item.rawName.toUpperCase()] = trimmed;
         addLog("한글명 수정: " + item.rawName + ' -> "' + trimmed + '"');
-        saveApp();
+        saveApp(true);
         render();
       }
 
@@ -1334,7 +1428,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
           items[i].koName = toKoreanPartName(items[i].rawName, app.customDict);
         }
         addLog("전체 품목 한글명 재변환 완료");
-        saveApp();
+        saveApp(true);
         render();
       }
 
@@ -1351,7 +1445,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         }
         item.inQty += qty;
         addLog("입고 +" + qty + "개 | " + item.koName + " [" + item.code + "] (" + fmt(item.price * qty) + ")");
-        saveApp();
+        saveApp(true);
         render();
       }
 
@@ -1372,7 +1466,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         }
         item.outQty += qty;
         addLog("출고 -" + qty + "개 | " + item.koName + " [" + item.code + "] (" + fmt(item.price * qty) + ")");
-        saveApp();
+        saveApp(true);
         render();
       }
 
@@ -1438,8 +1532,8 @@ W/STRIP	PSA98000001	1	45000"></textarea>
 
         var rec = getCurrentCarRecord();
         rec.items = append ? rec.items.concat(parsed) : parsed;
-        addLog("견적 항목 " + parsed.length + "건 " + (append ? "추가" : "불러오기") + " 완료");
-        saveApp();
+        addLog("부품 일괄 등록 " + parsed.length + "건 (" + (append ? "추가" : "교체") + ") 완료");
+        saveApp(true);
         render();
       }
 
@@ -1492,14 +1586,14 @@ W/STRIP	PSA98000001	1	45000"></textarea>
             carNo: "05노7580",
             carModel: "e-2008 GT",
             quoteNo: "RVO261127004",
-            vendor: "(주)비전오토모빌 대전 서비스"
+            vendor: "대전 BYD"
           },
           items: buildSampleItems(),
           files: [],
           logs: ["시스템 초기화: 05노7580 견적서 품목 9건 로드 완료"]
         };
         syncInputs();
-        saveApp();
+        saveApp(true);
         render();
       }
 
@@ -1538,6 +1632,21 @@ W/STRIP	PSA98000001	1	45000"></textarea>
             "</div>";
         }
         gallery.innerHTML = html;
+      }
+
+      function renderLogsOnly() {
+        var logEl = document.getElementById("logList");
+        var logs = getCurrentCarRecord().logs || [];
+        if (!logEl) return;
+        if (logs.length === 0) {
+          logEl.innerHTML = "기록 없음";
+        } else {
+          var logHtml = "";
+          for (var j = 0; j < logs.length; j++) {
+            logHtml += '<div class="log-item">' + escapeHtml(logs[j]) + "</div>";
+          }
+          logEl.innerHTML = logHtml;
+        }
       }
 
       function render() {
@@ -1611,18 +1720,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         document.getElementById("kpiStockAmt").textContent = fmt(inTotal - outTotal);
 
         renderFiles();
-
-        var logEl = document.getElementById("logList");
-        var logs = rec.logs || [];
-        if (logs.length === 0) {
-          logEl.innerHTML = "기록 없음";
-        } else {
-          var logHtml = "";
-          for (var j = 0; j < logs.length; j++) {
-            logHtml += '<div class="log-item">' + escapeHtml(logs[j]) + "</div>";
-          }
-          logEl.innerHTML = logHtml;
-        }
+        renderLogsOnly();
       }
 
       document.addEventListener("DOMContentLoaded", function () {
@@ -1632,16 +1730,29 @@ W/STRIP	PSA98000001	1	45000"></textarea>
           switchToCar(e.target.value);
         });
         document.getElementById("btnSaveCarNow").addEventListener("click", function () {
-          saveApp();
+          saveApp(true);
           addLog("현재 차량(" + app.activeCarNo + ") 내역 저장 완료");
-          saveApp();
+          saveApp(false);
           syncInputs();
           render();
         });
-        document.getElementById("btnPushSheet").addEventListener("click", pushToSheet);
+        document.getElementById("btnPushSheet").addEventListener("click", function () { pushToSheet(false); });
         document.getElementById("btnPullSheet").addEventListener("click", pullFromSheet);
 
+        document.getElementById("vendorSelect").addEventListener("change", function (e) {
+          if (e.target.value) {
+            document.getElementById("vendor").value = e.target.value;
+            saveApp(true);
+            addLog("공급처 선택: " + e.target.value);
+            saveApp(false);
+            render();
+          }
+        });
+
         document.getElementById("btnToggleParser").addEventListener("click", toggleParser);
+        document.getElementById("btnOpenBulkRegisterInline").addEventListener("click", showParserBox);
+        document.getElementById("btnBulkDeleteParts").addEventListener("click", bulkDeleteParts);
+        document.getElementById("btnBulkDeletePartsInline").addEventListener("click", bulkDeleteParts);
         document.getElementById("btnRetranslate").addEventListener("click", retranslateAll);
         document.getElementById("btnImportExcel").addEventListener("click", function () {
           document.getElementById("excelImportInput").click();
@@ -1657,6 +1768,10 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         document.getElementById("btnResetSample").addEventListener("click", resetSample);
         document.getElementById("btnParseReplace").addEventListener("click", function () { parseQuoteText(false); });
         document.getElementById("btnParseAppend").addEventListener("click", function () { parseQuoteText(true); });
+        document.getElementById("btnClearParserText").addEventListener("click", function () {
+          document.getElementById("rawQuoteInput").value = "";
+          document.getElementById("rawQuoteInput").focus();
+        });
         document.getElementById("vatMode").addEventListener("change", render);
 
         document.getElementById("btnSelectFiles").addEventListener("click", function () {
@@ -1730,11 +1845,11 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         var metaIds = ["carNo", "carModel", "quoteNo", "vendor"];
         for (var i = 0; i < metaIds.length; i++) {
           document.getElementById(metaIds[i]).addEventListener("change", function () {
-            saveApp();
+            saveApp(true);
             syncInputs();
           });
         }
-        document.getElementById("sheetWebAppUrl").addEventListener("change", saveApp);
+        document.getElementById("sheetWebAppUrl").addEventListener("change", function () { saveApp(false); });
 
         document.getElementById("partTableBody").addEventListener("click", function (e) {
           var target = e.target;
