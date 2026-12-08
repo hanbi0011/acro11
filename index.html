@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>부품 입출고 관리 시스템 (PDF 자동 추출 · 기록)</title>
+  <title>부품 입출고 관리 시스템 (자동 기록)</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -257,14 +257,13 @@
       background: #fafafa;
     }
   </style>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
   <div class="container">
     <div class="header">
       <div>
         <h1>부품 입출고 관리 시스템</h1>
-        <div class="sub">PDF 견적서 자동 추출 · 품목 한글 자동 변환 · 파일/사진 자동 기록 · 입출고 금액 관리</div>
+        <div class="sub">품목 한글 자동 변환 · 모든 파일/PDF/사진 자동 기록 · 입출고 금액 관리</div>
       </div>
       <div class="btn-group">
         <button id="btnToggleParser" type="button">견적 텍스트 일괄 등록</button>
@@ -331,11 +330,11 @@
     </div>
 
     <div class="panel">
-      <h2>견적서(PDF) · 사진 · 모든 파일 첨부 (선택 시 자동 추출 및 기록)</h2>
+      <h2>견적서(PDF) · 사진 · 모든 파일 첨부 (선택 시 자동 기록)</h2>
       <div id="fileDropZone" class="file-drop">
         <div>
-          <div style="font-weight: 700; font-size: 13px;">PDF 견적서를 올리면 품번·부품명·단가·수량이 자동 추출되어 목록에 반영됩니다</div>
-          <div class="sub">파일 선택·드래그·붙여넣기(Ctrl+V) 시 목록과 입출고 이력 로그에 자동 기록됩니다.</div>
+          <div style="font-weight: 700; font-size: 13px;">PDF 견적서, 부품 사진, 모든 파일을 선택·드래그·붙여넣기(Ctrl+V)하세요</div>
+          <div class="sub">첨부 즉시 갤러리와 입출고 이력 로그에 파일명·형식·용량·날짜·차량번호가 자동 기록됩니다.</div>
         </div>
         <div class="btn-group">
           <input id="anyFileInput" type="file" accept="*/*" multiple style="display: none;" />
@@ -394,12 +393,7 @@
 
   <script>
     (function () {
-      if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-      }
-
-      var STORAGE_KEY = "acro_parts_io_autopdf_v1";
+      var STORAGE_KEY = "acro_parts_io_standalone_v1";
       var pendingItemIdForFile = null;
 
       var EXACT_DICT = {
@@ -423,22 +417,7 @@
         "CMEMBER": "크로스멤버",
         "CROSS MEMBER": "크로스멤버",
         "CROSSMEMBER": "크로스멤버",
-        "GARNISH": "가니쉬",
-        "HEADLAMP": "헤드램프",
-        "HEADLIGHT": "헤드라이트",
-        "TAILLAMP": "테일램프",
-        "TAIL LAMP": "테일램프",
-        "FENDER": "펜더",
-        "DOOR": "도어",
-        "HOOD": "후드",
-        "TRUNK": "트렁크",
-        "MIRROR": "사이드미러",
-        "RADIATOR": "라디에이터",
-        "AIRBAG": "에어백",
-        "SENSOR": "센서",
-        "HARNESS": "배선 하니스",
-        "CLIP": "클립",
-        "LINER": "휠하우스 라이너"
+        "GARNISH": "가니쉬"
       };
 
       var WORD_DICT = {
@@ -468,27 +447,7 @@
         "CROSS": "크로스",
         "MEMBER": "멤버",
         "CROSSMEMBER": "크로스멤버",
-        "GARNISH": "가니쉬",
-        "LAMP": "램프",
-        "LIGHT": "라이트",
-        "HEAD": "헤드",
-        "TAIL": "테일",
-        "LEFT": "좌측",
-        "RIGHT": "우측",
-        "LH": "좌측",
-        "RH": "우측",
-        "UPPER": "상단",
-        "LOWER": "하단",
-        "COVER": "커버",
-        "PANEL": "패널",
-        "GUARD": "가드",
-        "SUPPORT": "서포트",
-        "DUCT": "덕트",
-        "GRILLE": "그릴",
-        "CAMERA": "카메라",
-        "MODULE": "모듈",
-        "CONTROL": "컨트롤",
-        "UNIT": "유닛"
+        "GARNISH": "가니쉬"
       };
 
       var SAMPLE_RAW_ITEMS = [
@@ -591,7 +550,7 @@
           var raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             var parsed = JSON.parse(raw);
-            if (parsed && parsed.items) {
+            if (parsed && parsed.items && parsed.items.length > 0) {
               parsed.customDict = parsed.customDict || {};
               parsed.meta = parsed.meta || buildSampleState().meta;
               parsed.files = parsed.files || [];
@@ -670,11 +629,11 @@
         var out = "";
         for (var i = 0; i < str.length; i++) {
           var ch = str.charAt(i);
-          if (ch === "&") out += "&";
-          else if (ch === "<") out += "<";
-          else if (ch === ">") out += ">";
-          else if (ch === '"') out += """;
-          else if (ch === "'") out += "'";
+          if (ch === "&") out += "&amp;";
+          else if (ch === "<") out += "&lt;";
+          else if (ch === ">") out += "&gt;";
+          else if (ch === '"') out += "&quot;";
+          else if (ch === "'") out += "&#39;";
           else out += ch;
         }
         return out;
@@ -727,174 +686,19 @@
         document.getElementById("modalPreviewArea").innerHTML = "";
       }
 
-      function onlyDigits(str) {
-        var out = "";
-        var s = String(str || "");
-        for (var i = 0; i < s.length; i++) {
-          var ch = s.charAt(i);
-          if ((ch >= "0" && ch <= "9") || ch === ".") out += ch;
-        }
-        return out;
-      }
-
-      function parseQuoteFromTextLines(lines, fallbackCarNoFromFilename) {
-        var fullText = lines.join("\n");
-        var carMatch = fullText.match(/\d{2,3}[가-힣]\d{4}/);
-        var quoteMatch = fullText.match(/RVO[0-9A-Z]+/i);
-        var modelMatch = fullText.match(/e-2008\s*GT/i);
-        var vendorMatch = fullText.match(/\(주\)비전오토모빌[^\n]*/);
-
-        var detectedCarNo = (carMatch && carMatch[0]) || fallbackCarNoFromFilename || "";
-        var detectedQuoteNo = (quoteMatch && quoteMatch[0]) || "";
-        var detectedModel = (modelMatch && modelMatch[0]) || "";
-        var detectedVendor = (vendorMatch && vendorMatch[0].trim()) || "";
-
-        var items = [];
-        var codeRegex = /^(PSA[A-Z0-9]+|[A-Z0-9]{6,})$/i;
-
-        for (var i = 0; i < lines.length; i++) {
-          var tok = lines[i].trim();
-          if (!tok) continue;
-          if (codeRegex.test(tok)) {
-            var code = tok.toUpperCase();
-            var rawName = "";
-            for (var back = i - 1; back >= 0 && back >= i - 3; back--) {
-              var prev = lines[back].trim();
-              if (!prev) continue;
-              if (/^[A-F]$/.test(prev) || /^\d+(\.\d+)?$/.test(prev) || /^[\d,]+$/.test(prev)) continue;
-              if (prev.indexOf("견적") >= 0 || prev.indexOf("합계") >= 0 || prev.indexOf("코드") >= 0) continue;
-              rawName = prev;
-              break;
-            }
-
-            var qty = 1;
-            var price = 0;
-            for (var fwd = i + 1; fwd < lines.length && fwd <= i + 6; fwd++) {
-              var next = lines[fwd].trim();
-              if (!next) continue;
-              if (/^[A-F]$/.test(next)) continue;
-              if (/^\d+\.\d+$/.test(next)) {
-                qty = Number(next) || 1;
-                break;
-              }
-              var numStr = next.replace(/,/g, "");
-              if (/^\d+$/.test(numStr) && Number(numStr) >= 1000) {
-                price = Number(numStr);
-                break;
-              }
-            }
-
-            if (rawName && price > 0) {
-              items.push({
-                id: new Date().getTime() + items.length,
-                code: code,
-                rawName: rawName,
-                koName: toKoreanPartName(rawName, state.customDict),
-                price: price,
-                quoteQty: qty,
-                inQty: 0,
-                outQty: 0,
-                fileUrl: "",
-                fileName: "",
-                fileKind: ""
-              });
-            }
-          }
-        }
-
-        return {
-          carNo: detectedCarNo,
-          carModel: detectedModel,
-          quoteNo: detectedQuoteNo,
-          vendor: detectedVendor,
-          items: items
-        };
-      }
-
-      function extractPdfAndAutoApply(file, dataUrl, fileName, sizeText, stamp) {
-        var fnCarMatch = String(fileName || "").match(/\d{2,3}[가-힣]\d{4}/);
-        var fnCarNo = fnCarMatch ? fnCarMatch[0] : "";
-
-        if (!window.pdfjsLib || !window.pdfjsLib.getDocument) {
-          addLog("PDF 자동기록 | " + (fnCarNo || state.meta.carNo || "미지정차량") + " | " + fileName + " (" + sizeText + ")");
-          return;
-        }
-
-        var binary = atob(dataUrl.split(",")[1]);
-        var len = binary.length;
-        var bytes = new Uint8Array(len);
-        for (var i = 0; i < len; i++) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-
-        window.pdfjsLib.getDocument({ data: bytes }).promise.then(function (pdf) {
-          var pagePromises = [];
-          for (var p = 1; p <= pdf.numPages; p++) {
-            pagePromises.push(
-              pdf.getPage(p).then(function (page) {
-                return page.getTextContent().then(function (tc) {
-                  var arr = [];
-                  for (var k = 0; k < tc.items.length; k++) {
-                    var str = String(tc.items[k].str || "").trim();
-                    if (str) arr.push(str);
-                  }
-                  return arr;
-                });
-              })
-            );
-          }
-
-          return Promise.all(pagePromises).then(function (pagesArr) {
-            var allLines = [];
-            for (var pIdx = 0; pIdx < pagesArr.length; pIdx++) {
-              allLines = allLines.concat(pagesArr[pIdx]);
-            }
-
-            var extracted = parseQuoteFromTextLines(allLines, fnCarNo);
-            if (extracted.carNo) state.meta.carNo = extracted.carNo;
-            if (extracted.carModel) state.meta.carModel = extracted.carModel;
-            if (extracted.quoteNo) state.meta.quoteNo = extracted.quoteNo;
-            if (extracted.vendor) state.meta.vendor = extracted.vendor;
-
-            var activeCar = state.meta.carNo || "미지정차량";
-            if (extracted.items && extracted.items.length > 0) {
-              for (var mIdx = 0; mIdx < extracted.items.length; mIdx++) {
-                extracted.items[mIdx].fileUrl = dataUrl;
-                extracted.items[mIdx].fileName = fileName;
-                extracted.items[mIdx].fileKind = "pdf";
-              }
-              state.items = extracted.items;
-              addLog(
-                "PDF 자동추출·기록 | " +
-                  activeCar +
-                  " | " +
-                  fileName +
-                  " -> 부품 " +
-                  extracted.items.length +
-                  "건 자동 반영"
-              );
-            } else {
-              addLog("PDF 자동기록 | " + activeCar + " | " + fileName + " (" + sizeText + ")");
-            }
-
-            syncMetaInputs();
-            saveState();
-            render();
-          });
-        }).catch(function () {
-          addLog("PDF 자동기록 | " + (fnCarNo || state.meta.carNo || "미지정차량") + " | " + fileName + " (" + sizeText + ")");
-          saveState();
-          render();
-        });
-      }
-
       function recordAnyFile(file, targetItemId) {
         if (!file) return;
         var reader = new FileReader();
         reader.onload = function (ev) {
           var dataUrl = ev.target.result;
-          var carNo = document.getElementById("carNo").value.trim() || "미지정차량";
           var fileName = file.name || "첨부파일";
+          var fnCarMatch = fileName.match(/\d{2,3}[가-힣]\d{4}/);
+          var carNo = (fnCarMatch && fnCarMatch[0]) || document.getElementById("carNo").value.trim() || "미지정차량";
+          if (fnCarMatch && fnCarMatch[0]) {
+            state.meta.carNo = fnCarMatch[0];
+            syncMetaInputs();
+          }
+
           var kind = detectFileKind(file);
           var ext = fileExtLabel(fileName);
           var sizeText = fmtBytes(file.size);
@@ -921,8 +725,6 @@
               fileRecord.partLabel = item.koName + " [" + item.code + "]";
               addLog("파일 자동기록 | " + carNo + " | " + item.koName + " -> " + fileName + " (" + sizeText + ")");
             }
-          } else if (kind === "pdf" && String(dataUrl).indexOf("base64,") >= 0) {
-            extractPdfAndAutoApply(file, dataUrl, fileName, sizeText, stamp);
           } else {
             addLog("파일 자동기록 | " + carNo + " | " + fileName + " (" + ext + ", " + sizeText + ")");
           }
@@ -1014,6 +816,16 @@
         addLog("출고 -" + qty + "개 | " + item.koName + " [" + item.code + "] (" + fmt(item.price * qty) + ")");
         saveState();
         render();
+      }
+
+      function onlyDigits(str) {
+        var out = "";
+        var s = String(str || "");
+        for (var i = 0; i < s.length; i++) {
+          var ch = s.charAt(i);
+          if ((ch >= "0" && ch <= "9") || ch === ".") out += ch;
+        }
+        return out;
       }
 
       function splitLineCells(line) {
