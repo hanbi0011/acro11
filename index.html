@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>부품 입출고 관리 시스템 (차량별 · 구글 시트 · 엑셀 연동)</title>
+<title>부품 입출고 관리 시스템 (차량별 · 구글 시트 · 엑셀 · 바코드 연동)</title>
 <style>
 :root{--bg:#f4f6f9;--card:#fff;--text:#1f2937;--muted:#6b7280;--primary:#2563eb;--primary-h:#1d4ed8;--green:#059669;--amber:#d97706;--red:#dc2626;--border:#e5e7eb}
 *{box-sizing:border-box}
@@ -66,6 +65,24 @@ td.center,th.center{text-align:center;white-space:nowrap}
 .b-wait{background:#f3f4f6;color:#4b5563}.b-in{background:#dbeafe;color:#1d4ed8}.b-out{background:#d1fae5;color:#047857}.b-over{background:#fee2e2;color:#b91c1c}
 .log-list{max-height:220px;overflow:auto;font-size:12px;color:#374151}
 .log-item{padding:5px 0;border-bottom:1px dashed #e5e7eb}.log-item:last-child{border-bottom:none}
+.scan-panel{border:2px solid #bfdbfe;background:#f8fbff}
+.scan-modes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.scan-modes label.mode{display:flex;align-items:center;gap:6px;margin:0;padding:7px 14px;border:1px solid var(--border);border-radius:999px;background:#fff;font-size:13px;font-weight:700;color:var(--text);cursor:pointer}
+.scan-modes label.mode input{width:auto;margin:0}
+.scan-modes label.mode.on-in{background:#dbeafe;border-color:#93c5fd;color:#1d4ed8}
+.scan-modes label.mode.on-out{background:#fef3c7;border-color:#fcd34d;color:#b45309}
+.scan-modes label.mode.on-reg{background:#d1fae5;border-color:#6ee7b7;color:#047857}
+.scan-row{display:grid;grid-template-columns:minmax(220px,1fr) 90px auto;gap:10px;align-items:end}
+.scan-input{font-size:18px;padding:12px 14px;font-family:monospace;border:2px solid var(--primary)}
+.scan-msg{margin-top:10px;padding:10px 12px;border-radius:8px;font-size:14px;font-weight:600;background:#f3f4f6;color:#4b5563;min-height:42px}
+.scan-msg.ok{background:#ecfdf5;color:#047857}.scan-msg.err{background:#fef2f2;color:#b91c1c}.scan-msg.warn{background:#fffbeb;color:#b45309}
+.scan-reg{margin-top:10px;padding:12px;border:1px dashed #6ee7b7;border-radius:8px;background:#f0fdf4}
+.scan-reg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px}
+.scan-cam{margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#0f172a}
+.scan-cam video{width:100%;max-height:320px;border-radius:6px;background:#000;display:block}
+.scan-cam .cam-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#e2e8f0;font-size:12px;margin-top:8px}
+.scan-hist{margin-top:10px;font-size:12px;color:#374151;max-height:150px;overflow:auto}
+.scan-hist .h{padding:4px 0;border-bottom:1px dashed #e5e7eb}
 .hidden{display:none}
 .modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
 .modal-backdrop.hidden{display:none}
@@ -82,7 +99,7 @@ td.center,th.center{text-align:center;white-space:nowrap}
  <div class="header">
  <div>
  <h1>부품 입출고 관리 시스템 v2</h1>
- <div class="sub">차량별 관리 · 공급처(청주 BYD / 대전 BYD / 대전 지프) · 구글 시트 저장 · 엑셀 실시간 새로고침 연동</div>
+ <div class="sub">차량별 관리 · 공급처(청주 BYD / 대전 BYD / 대전 지프) · 구글 시트 저장 · 엑셀 실시간 새로고침 · 바코드 스캔 연동</div>
  </div>
  <div class="btn-group">
  <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" style="display:none" />
@@ -118,7 +135,7 @@ td.center,th.center{text-align:center;white-space:nowrap}
  <div class="meta-bar">
  <div><label for="carNo">차량번호</label><input id="carNo" /></div>
  <div><label for="carModel">차종</label><input id="carModel" /></div>
- <div><label for="quoteNo">견적번호</label><input id="quoteNo" /></div>
+ <div><label for="vin">차대번호 (VIN 17자리)</label><div class="vendor-combo"><input id="vin" maxlength="20" autocomplete="off" placeholder="스캔 또는 직접 입력" style="font-family:monospace" /><button id="btnVinScan" type="button" class="small primary" style="white-space:nowrap">카메라 스캔</button></div><div id="vinHint" class="sub" style="margin-top:3px"></div></div>
  <div>
  <label for="vendor">공급처 (청주 BYD / 대전 BYD / 대전 지프)</label>
  <div class="vendor-combo">
@@ -143,6 +160,40 @@ td.center,th.center{text-align:center;white-space:nowrap}
  </div>
  </div>
  </div>
+  <div class="panel scan-panel" id="scanPanel">
+    <div class="panel-head-row">
+      <h2>바코드 스캔 등록 · 입출고</h2>
+      <div class="btn-group"><button id="btnScanCam" type="button" class="small primary">카메라로 스캔</button></div>
+    </div>
+    <div class="sub" style="margin:-6px 0 10px">USB/블루투스 바코드 스캐너는 키보드처럼 동작합니다. 아래 칸을 클릭(또는 화면 빈 곳에 포커스)한 뒤 바코드를 스캔하세요. 영문(한/영 전환 OFF) 상태에서 사용하세요.</div>
+    <div class="scan-modes" id="scanModes">
+      <label class="mode on-in"><input type="radio" name="scanMode" value="in" checked /> 입고 (스캔 1회 = +수량)</label>
+      <label class="mode"><input type="radio" name="scanMode" value="out" /> 출고 (스캔 1회 = -수량)</label>
+      <label class="mode"><input type="radio" name="scanMode" value="reg" /> 신규 품목 등록만</label>
+    </div>
+    <div class="scan-row">
+      <div><label for="scanInput">스캔 입력 (품번 / 바코드)</label><input id="scanInput" class="scan-input" autocomplete="off" placeholder="여기에 스캔 또는 직접 입력 후 Enter" /></div>
+      <div><label for="scanQty">수량</label><input id="scanQty" type="number" min="1" step="1" value="1" /></div>
+      <div><button id="btnScanGo" type="button" class="primary">처리</button></div>
+    </div>
+    <div class="sub" style="margin-top:8px">처리 대상 차량: <strong id="scanCarLbl"></strong> (차량을 바꾸려면 위 '저장된 차량 전환' 사용)</div>
+    <div id="scanMsg" class="scan-msg">대기 중 · 스캔하면 결과가 여기에 표시됩니다.</div>
+    <div id="scanReg" class="scan-reg hidden">
+      <div style="font-weight:700;margin-bottom:8px">등록되지 않은 품번입니다. 신규 등록할까요?</div>
+      <div class="scan-reg-grid">
+        <div><label for="regCode">품번(바코드)</label><input id="regCode" /></div>
+        <div><label for="regName">부품명 (한글 또는 영문)</label><input id="regName" placeholder="예: ALLOY WHEEL" /></div>
+        <div><label for="regPrice">단가 (공급가액)</label><input id="regPrice" inputmode="numeric" placeholder="0" /></div>
+        <div><label for="regQty">견적수량</label><input id="regQty" type="number" min="0" step="1" value="1" /></div>
+      </div>
+      <div class="btn-group"><button id="btnRegOk" type="button" class="success">등록</button><button id="btnRegCancel" type="button">취소</button></div>
+    </div>
+    <div id="scanCam" class="scan-cam hidden">
+      <video id="scanVideo" playsinline muted></video>
+      <div class="cam-bar"><span id="camStatus">카메라 준비 중...</span><button id="btnCamClose" type="button" class="small">카메라 닫기</button></div>
+    </div>
+    <div id="scanHist" class="scan-hist"></div>
+  </div>
  <div class="panel">
  <h2>견적서(PDF) · 도면 · 사진 · 파일 첨부</h2>
  <div id="fileDropZone" class="file-drop">
@@ -276,12 +327,12 @@ function parseServiceStatement(text) {
  }
  var car = t.match(/등록번호\s*(\d{2,3}[가-힣]\d{4})/) || t.match(/(\d{2,3}[가-힣]\d{4})/);
  var model = t.match(/차명\s*\(?차종\)?\s*([A-Za-z0-9][A-Za-z0-9\-]*)/);
- var ro = t.match(/RO\s*번호\s*([A-Z0-9]{6,})/i);
+ var vinm = t.match(/차대번호\s*[:：]?\s*([A-HJ-NPR-Z0-9]{17})/i);
  var sub = t.match(/소계\s+([\d,]+)/);
  var vendor = "";
  if (/대전\s*서비스센터|비전모빌리티\s*대전|대전\s*BYD/.test(t)) vendor = "대전 BYD";
  else if (/청주\s*BYD/.test(t)) vendor = "청주 BYD";
- return { carNo: car ? car[1] : "", carModel: model ? model[1] : "", quoteNo: ro ? ro[1].toUpperCase() : "",
+ return { carNo: car ? car[1] : "", carModel: model ? model[1] : "", vin: vinm ? vinm[1].toUpperCase() : "",
  vendor: vendor, subtotal: sub ? Number(sub[1].replace(/,/g, "")) : 0, items: items };
 }
 function parseQuoteFromTextLines(lines, fallbackCarNo, rows) {
@@ -332,7 +383,7 @@ function parseQuoteFromTextLines(lines, fallbackCarNo, rows) {
  return {
  carNo: (carMatch && carMatch[0]) || fallbackCarNo || "",
  carModel: (modelMatch && modelMatch[0]) || "",
- quoteNo: (quoteMatch && quoteMatch[0].toUpperCase()) || "",
+ vin: "",
  vendor: (vendorMatch && vendorMatch[0].replace(/\s+/g, " ")) || "",
  items: items
  };
@@ -438,11 +489,11 @@ function newItem(o) {
 }
 function newCarRecord(carNo, preset) {
  var p = preset || {};
- return { meta: { carNo: carNo, carModel: p.carModel || "", quoteNo: p.quoteNo || "", vendor: p.vendor || "" },
+ return { meta: { carNo: carNo, carModel: p.carModel || "", vin: p.vin || "", vendor: p.vendor || "" },
  items: [], files: [], logs: [carNo + " 차량 기록 시작"], pendingOldCarNo: "", allowEmptyOnce: false };
 }
 function buildSampleRecord() {
- var rec = newCarRecord("05노7580", { carModel: "e-2008 GT", quoteNo: "RVO261127004", vendor: "대전 지프" });
+ var rec = newCarRecord("05노7580", { carModel: "e-2008 GT", vendor: "대전 지프" });
  rec.items = SAMPLE_RAW_ITEMS.map(function (x) { return newItem(x); });
  rec.sample = true;
  rec.logs = ["샘플 로드: 05노7580 견적서 품목 " + rec.items.length + "건"];
@@ -456,6 +507,7 @@ function loadApp() {
  if (p && p.cars && Object.keys(p.cars).length) {
  p.customDict = p.customDict || {}; p.sheetUrl = p.sheetUrl || DEFAULT_URL; p.token = p.token || DEFAULT_TOKEN;
  if (p.autoSyncV !== 2) { p.autoSync = true; p.autoSyncV = 2; }
+ Object.keys(p.cars).forEach(function (k) { var mm = p.cars[k].meta || (p.cars[k].meta = {}); delete mm.quoteNo; if (mm.vin === undefined) mm.vin = ""; });
  if (!p.cars[p.activeCarNo]) p.activeCarNo = Object.keys(p.cars)[0];
  return p;
  }
@@ -537,7 +589,7 @@ function sheetConfigOk(silent) {
 function buildPayload(carNo) {
  var r = app.cars[carNo];
  return JSON.stringify({
- token: app.token, baseRev: r.rev || "", force: !!r.forceOnce, meta: r.meta, oldCarNo: r.pendingOldCarNo || "", allowEmpty: !!r.allowEmptyOnce, logEntry: r.logs[0] || "",
+ token: app.token, baseRev: r.rev || "", force: !!r.forceOnce, meta: Object.assign({}, r.meta, { quoteNo: "" }), oldCarNo: r.pendingOldCarNo || "", allowEmpty: !!r.allowEmptyOnce, logEntry: r.logs[0] || "",
  items: r.items.map(function (it) { return { code: it.code, koName: it.koName, rawName: it.rawName, price: it.price,
  quoteQty: it.quoteQty, inQty: it.inQty, outQty: it.outQty, fileName: it.fileName }; })
  });
@@ -602,7 +654,7 @@ function pullFromSheet() {
  return newItem({ code: row.code, rawName: row.rawName || row.koName, koName: row.koName, price: row.price, quoteQty: row.quoteQty,
  inQty: row.inQty, outQty: row.outQty, fileId: old.fileId, fileName: row.fileName || old.fileName, fileKind: old.fileKind });
  });
- if (data.meta) { ["carModel", "quoteNo", "vendor"].forEach(function (k) { if (data.meta[k]) r.meta[k] = data.meta[k]; }); }
+ if (data.meta) { ["carModel", "vin", "vendor"].forEach(function (k) { if (data.meta[k]) r.meta[k] = data.meta[k]; }); }
  r.rev = data.rev || ""; r.dirty = false;
  addLog("구글 시트에서 " + r.items.length + "개 품목 불러오기 완료");
  persist(); syncInputs(); render(); setStatus(carNo + " 불러오기 완료", "ok");
@@ -624,7 +676,7 @@ function applyRemote(carNo, data, rev) {
  quoteQty: row.quoteQty, inQty: row.inQty, outQty: row.outQty,
  fileId: old.fileId, fileName: row.fileName || old.fileName, fileKind: old.fileKind });
  });
- if (data.meta) { ["carModel", "quoteNo", "vendor"].forEach(function (k) { if (data.meta[k]) r.meta[k] = data.meta[k]; }); }
+ if (data.meta) { ["carModel", "vin", "vendor"].forEach(function (k) { if (data.meta[k]) r.meta[k] = data.meta[k]; }); }
  r.rev = data.rev || rev || r.rev || ""; r.dirty = false; r.sample = false;
 }
 function handleConflict(carNo, silent) {
@@ -711,7 +763,7 @@ function syncVendorSelect() {
 function syncInputs() {
  var r = rec();
  $("carNo").value = r.meta.carNo || app.activeCarNo; $("carModel").value = r.meta.carModel || "";
- $("quoteNo").value = r.meta.quoteNo || ""; $("vendor").value = r.meta.vendor || "";
+ $("vin").value = r.meta.vin || ""; updateVinHint(); $("vendor").value = r.meta.vendor || "";
  $("sheetWebAppUrl").value = app.sheetUrl || ""; $("sheetToken").value = app.token || "";
  $("autoSync").checked = !!app.autoSync; $("vatMode").value = app.vatMode || "supply";
  syncVendorSelect();
@@ -721,7 +773,7 @@ function syncInputs() {
 }
 function onMetaChange() {
  var r = rec();
- r.meta.carModel = $("carModel").value.trim(); r.meta.quoteNo = $("quoteNo").value.trim(); r.meta.vendor = $("vendor").value.trim();
+ r.meta.carModel = $("carModel").value.trim(); r.meta.vin = normVin($("vin").value); $("vin").value = r.meta.vin; updateVinHint(); r.meta.vendor = $("vendor").value.trim();
  syncVendorSelect(); changed();
 }
 function onCarNoChange() {
@@ -948,7 +1000,7 @@ function handleOneFile(file, targetItemId) {
  "\n\n[확인] 현재 목록에 병합 (같은 품번은 단가·견적수량만 갱신, 입출고 수량 유지)\n[취소] 품목은 반영하지 않고 파일만 첨부";
  if (confirm(msg)) {
  var res = mergeItems(r, parsed.items, fileRec);
- if (parsed.quoteNo) r.meta.quoteNo = parsed.quoteNo;
+ if (parsed.vin && !r.meta.vin) r.meta.vin = parsed.vin;
  if (parsed.carModel && !r.meta.carModel) r.meta.carModel = parsed.carModel;
  if (parsed.vendor && !r.meta.vendor) r.meta.vendor = parsed.vendor;
  addLog("PDF 견적 반영: 추가 " + res.added + " / 갱신 " + res.updated + " (" + fileRec.name + ")");
@@ -995,7 +1047,7 @@ function openFileModal(fid) {
 }
 function closeModal() { $("fileModal").className = "modal-backdrop hidden"; $("modalPreviewArea").innerHTML = ""; }
 /* ---------- 엑셀/CSV 불러오기 · 내보내기 ---------- */
-var DETAIL_HEADERS = ["차량번호","차종","견적번호","공급처","품번","한글부품명","원문부품명","단가","견적수량","입고수량","출고수량","현재고","입고금액","출고금액","첨부파일명"];
+var DETAIL_HEADERS = ["차량번호","차종","차대번호","공급처","품번","한글부품명","원문부품명","단가","견적수량","입고수량","출고수량","현재고","입고금액","출고금액","첨부파일명"];
 function decodeText(buf) {
  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); }
  catch (e) { try { return new TextDecoder("euc-kr").decode(buf); } catch (e2) { return new TextDecoder("utf-8").decode(buf); } }
@@ -1009,8 +1061,8 @@ function sheetToGroups(aoa, groups, fallbackCarNo) {
  var row = aoa[r], g = function (k) { return idx[k] === undefined ? "" : String(row[idx[k]] === undefined ? "" : row[idx[k]]).trim(); };
  var code = g("품번"), carNo = g("차량번호") || fallbackCarNo;
  if (!code || !carNo) continue;
- var grp = groups[carNo] = groups[carNo] || { meta: { carNo: carNo, carModel: "", quoteNo: "", vendor: "" }, items: [] };
- ["차종:carModel", "견적번호:quoteNo", "공급처:vendor"].forEach(function (p) { var kv = p.split(":"); if (!grp.meta[kv[1]] && g(kv[0])) grp.meta[kv[1]] = g(kv[0]); });
+ var grp = groups[carNo] = groups[carNo] || { meta: { carNo: carNo, carModel: "", vin: "", vendor: "" }, items: [] };
+ ["차종:carModel", "차대번호:vin", "공급처:vendor"].forEach(function (p) { var kv = p.split(":"); if (!grp.meta[kv[1]] && g(kv[0])) grp.meta[kv[1]] = g(kv[0]); });
  var raw = g("원문부품명") || g("한글부품명");
  grp.items.push({ code: code.toUpperCase(), rawName: raw, koName: g("한글부품명"), price: safeNum(g("단가"), 0),
  quoteQty: safeNum(g("견적수량"), 1), inQty: safeNum(g("입고수량"), 0), outQty: safeNum(g("출고수량"), 0), fileName: g("첨부파일명") });
@@ -1043,7 +1095,7 @@ function importFile(file) {
  if (!confirm("불러오기 결과:\n" + summary + "\n\n계속할까요?")) return;
  keys.forEach(function (k) {
  var g = groups[k], r = app.cars[k] || (app.cars[k] = newCarRecord(k));
- ["carModel", "quoteNo", "vendor"].forEach(function (f) { if (g.meta[f]) r.meta[f] = g.meta[f]; });
+ ["carModel", "vin", "vendor"].forEach(function (f) { if (g.meta[f]) r.meta[f] = g.meta[f]; });
  r.items = g.items.map(function (x) { return newItem(x); });
  addLog("파일 불러오기: " + file.name + " (" + r.items.length + "개 품목)", k);
  });
@@ -1054,7 +1106,7 @@ function importFile(file) {
 function detailRows(carNo) {
  var r = app.cars[carNo], m = r.meta, rows = [DETAIL_HEADERS.slice()];
  r.items.forEach(function (it) {
- rows.push([m.carNo || carNo, m.carModel || "", m.quoteNo || "", m.vendor || "", it.code, it.koName, it.rawName, it.price, it.quoteQty,
+ rows.push([m.carNo || carNo, m.carModel || "", m.vin || "", m.vendor || "", it.code, it.koName, it.rawName, it.price, it.quoteQty,
  it.inQty, it.outQty, it.inQty - it.outQty, it.price * it.inQty, it.price * it.outQty, it.fileName || ""]);
  });
  return rows;
@@ -1062,11 +1114,11 @@ function detailRows(carNo) {
 function exportAllCarsExcel() {
  if (!window.XLSX) { exportCSV(); return; }
  var wb = XLSX.utils.book_new(), keys = Object.keys(app.cars), used = {};
- var sum = [["차량번호","차종","견적번호","공급처","품목수","견적총액","입고금액","출고금액","현재고금액"]];
+ var sum = [["차량번호","차종","차대번호","공급처","품목수","견적총액","입고금액","출고금액","현재고금액"]];
  keys.forEach(function (k, i) {
  var r = app.cars[k], q = 0, inS = 0, outS = 0;
  r.items.forEach(function (it) { q += it.price * it.quoteQty; inS += it.price * it.inQty; outS += it.price * it.outQty; });
- sum.push([r.meta.carNo || k, r.meta.carModel, r.meta.quoteNo, r.meta.vendor, r.items.length, q, inS, outS, inS - outS]);
+ sum.push([r.meta.carNo || k, r.meta.carModel, r.meta.vin, r.meta.vendor, r.items.length, q, inS, outS, inS - outS]);
  var nm = String(r.meta.carNo || k).replace(/[\\\/?*\[\]:]/g, "").slice(0, 31) || ("차량_" + (i + 1));
  if (nm === SUMMARY_SHEET) nm += "_차량";
  var base = nm, n = 2; while (used[nm]) { nm = base.slice(0, 28) + "_" + n++; }
@@ -1141,10 +1193,227 @@ function render() {
  $("kpiQuoteLabel").textContent = "견적 부품 총액 (" + (m === 1 ? "VAT 별도" : "VAT 10% 포함") + ")";
  $("kpiQuoteAmt").textContent = fmt(q); $("kpiInAmt").textContent = fmt(inT); $("kpiOutAmt").textContent = fmt(outT); $("kpiStockAmt").textContent = fmt(inT - outT);
  renderFiles(); renderLogs(); hydrateThumbs(); updateSelUi();
+  if (typeof updateScanUi === "function" && $("scanCarLbl")) updateScanUi();
+}
+
+
+/* ================= 차대번호(VIN) ================= */
+function normVin(v) { return String(v || "").toUpperCase().replace(/[\s\-]/g, ""); }
+function isVin(v) { return /^[A-HJ-NPR-Z0-9]{17}$/.test(v) && /\d/.test(v) && /[A-Z]/.test(v); }
+function updateVinHint() {
+  var el = $("vinHint"); if (!el) return;
+  var v = normVin($("vin").value);
+  if (!v) { el.textContent = "입력칸을 클릭하고 스캔하거나 직접 입력"; el.style.color = ""; }
+  else if (isVin(v)) { el.textContent = "✔ 17자리 형식 정상"; el.style.color = "#047857"; }
+  else { el.textContent = "⚠ 17자리(I·O·Q 제외 영문/숫자)가 아닙니다 (" + v.length + "자)"; el.style.color = "#b45309"; }
+}
+function setVin(v, how) {
+  var r = rec(), vin = normVin(v);
+  r.meta.vin = vin; $("vin").value = vin; updateVinHint();
+  addLog("차대번호 " + how + ": " + vin);
+  scanMsg("차대번호 입력: " + vin + " → 차량 " + app.activeCarNo + (isVin(vin) ? "" : " (17자리 형식 아님 · 확인 필요)"), isVin(vin) ? "ok" : "warn");
+  scanHistAdd("차대번호 · " + vin); scanState.vinArmed = false; changed(); render();
+}
+/* ================= 바코드 스캔 등록 / 입출고 ================= */
+var scanState = { pendingCode: "", hist: [], buf: "", lastKeyT: 0, cam: null };
+function scanMode() { var r = document.querySelector('input[name="scanMode"]:checked'); return r ? r.value : "in"; }
+function scanQtyVal() { var q = parseNum($("scanQty").value); return (isFinite(q) && q >= 1) ? Math.floor(q) : 1; }
+function normCode(c) { return String(c || "").toUpperCase().replace(/[\s\-_.\/]/g, ""); }
+function scanBeep(ok) {
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    scanState.ac = scanState.ac || new AC();
+    var o = scanState.ac.createOscillator(), g = scanState.ac.createGain();
+    o.type = "sine"; o.frequency.value = ok ? 1000 : 300; g.gain.value = 0.08;
+    o.connect(g); g.connect(scanState.ac.destination); o.start(); o.stop(scanState.ac.currentTime + (ok ? 0.08 : 0.25));
+  } catch (e) {}
+  if (!ok && navigator.vibrate) { try { navigator.vibrate(150); } catch (e2) {} }
+}
+function scanMsg(text, kind) {
+  var el = $("scanMsg"); el.textContent = text; el.className = "scan-msg" + (kind ? " " + kind : "");
+  scanBeep(kind !== "err" && kind !== "warn");
+}
+function scanHistAdd(text) {
+  var t = new Date().toLocaleTimeString("ko-KR", { hour12: false });
+  scanState.hist.unshift(t + "  " + text); scanState.hist = scanState.hist.slice(0, 12);
+  $("scanHist").innerHTML = scanState.hist.map(function (x) { return '<div class="h">' + escapeHtml(x) + "</div>"; }).join("");
+}
+function updateScanUi() {
+  $("scanCarLbl").textContent = app.activeCarNo + (rec().meta.vendor ? " · " + rec().meta.vendor : "") + (rec().meta.vin ? " · 차대 " + rec().meta.vin : "");
+  var labels = document.querySelectorAll("#scanModes label.mode");
+  Array.prototype.forEach.call(labels, function (lb) {
+    var v = lb.querySelector("input").value, on = lb.querySelector("input").checked;
+    lb.className = "mode" + (on ? " on-" + v : "");
+  });
+}
+function findByScan(r, code) {
+  var n = normCode(code), i;
+  for (i = 0; i < r.items.length; i++) if (normCode(r.items[i].code) === n) return r.items[i];
+  if (n.length >= 6) {  /* 접두/접미가 붙은 바코드 보정: 후보가 정확히 1개일 때만 */
+    var cand = r.items.filter(function (it) { var c = normCode(it.code); return c.length >= 6 && (n.indexOf(c) >= 0 || c.indexOf(n) >= 0); });
+    if (cand.length === 1) return cand[0];
+  }
+  return null;
+}
+function findInOtherCars(code) {
+  var keys = Object.keys(app.cars);
+  for (var i = 0; i < keys.length; i++) {
+    if (keys[i] === app.activeCarNo) continue;
+    var it = findByScan(app.cars[keys[i]], code);
+    if (it) return { carNo: keys[i], item: it };
+  }
+  return null;
+}
+function applyScan(it, mode, qty) {
+  var stock = it.inQty - it.outQty, label = it.koName + " [" + it.code + "]";
+  if (mode === "reg") { scanMsg("이미 등록된 품번입니다: " + label + " (현재고 " + stock + ")", "warn"); scanHistAdd("중복 등록 시도 · " + label); return; }
+  if (mode === "out") {
+    if (qty > stock) { scanMsg("재고 부족: " + label + " · 현재고 " + stock + "개 / 요청 " + qty + "개", "err"); scanHistAdd("출고 실패(재고부족) · " + label); return; }
+    it.outQty += qty; addLog("스캔 출고 -" + qty + "개 | " + it.koName + " [" + it.code + "] (" + fmt(it.price * qty) + ")");
+    scanMsg("출고 -" + qty + " · " + label + " · 현재고 " + (it.inQty - it.outQty) + "개", "ok"); scanHistAdd("출고 -" + qty + " · " + label);
+  } else {
+    it.inQty += qty; addLog("스캔 입고 +" + qty + "개 | " + it.koName + " [" + it.code + "] (" + fmt(it.price * qty) + ")");
+    var over = it.inQty > it.quoteQty;
+    scanMsg("입고 +" + qty + " · " + label + " · 입고 " + it.inQty + "/" + it.quoteQty + (over ? " (견적수량 초과 주의)" : ""), over ? "warn" : "ok");
+    scanHistAdd("입고 +" + qty + " · " + label);
+  }
+  changed(); render();
+}
+function showRegForm(code) {
+  scanState.pendingCode = code;
+  $("regCode").value = code; $("regName").value = ""; $("regPrice").value = ""; $("regQty").value = String(scanQtyVal());
+  $("scanReg").classList.remove("hidden"); $("regName").focus();
+}
+function hideRegForm() { scanState.pendingCode = ""; $("scanReg").classList.add("hidden"); }
+function processScan(raw) {
+  var code = String(raw || "").trim().replace(/[\r\n\t]/g, "");
+  if (!code) return;
+  if (code.length > 80) { scanMsg("바코드가 너무 깁니다. 다시 스캔하세요.", "err"); return; }
+  if (scanState.vinArmed) { hideRegForm(); setVin(code, "스캔 입력"); return; }
+  var mode = scanMode(), qty = scanQtyVal(), r = rec();
+  var it = findByScan(r, code);
+  if (it) { hideRegForm(); applyScan(it, mode, qty); return; }
+  var other = findInOtherCars(code);
+  if (other && confirm("품번 " + code + " 은(는) 차량 " + other.carNo + " 에 등록돼 있습니다.\n해당 차량으로 전환해서 처리할까요?\n(취소 = 현재 차량 " + app.activeCarNo + " 에 신규 등록)")) {
+    hideRegForm(); switchToCar(other.carNo, false); applyScan(findByScan(rec(), code) || other.item, mode, qty); return;
+  }
+  if (isVin(normVin(code))) { hideRegForm(); setVin(code, "스캔 자동 인식"); return; }
+  if (mode === "out") { scanMsg("미등록 품번은 출고할 수 없습니다: " + code + " (먼저 '입고' 또는 '신규 품목 등록만' 모드로 등록하세요)", "err"); scanHistAdd("출고 실패(미등록) · " + code); return; }
+  scanMsg("미등록 품번: " + code + " → 아래에서 부품명/단가를 입력하고 등록하세요.", "warn");
+  scanBeep(false); showRegForm(code);
+}
+function confirmRegister() {
+  var code = $("regCode").value.trim(), name = $("regName").value.trim();
+  if (!code) { alert("품번을 입력하세요."); return; }
+  if (!name) { alert("부품명을 입력하세요."); $("regName").focus(); return; }
+  var r = rec();
+  if (findByScan(r, code)) { alert("이미 등록된 품번입니다."); return; }
+  var price = parseNum($("regPrice").value); if (!isFinite(price) || price < 0) price = 0;
+  var qq = parseNum($("regQty").value); if (!isFinite(qq) || qq < 0) qq = 1;
+  var mode = scanMode(), inQ = (mode === "in") ? scanQtyVal() : 0;
+  if (mode === "in" && qq < inQ) qq = inQ;
+  var o = { code: code, rawName: name, price: price, quoteQty: qq, inQty: inQ };
+  if (hasKorean(name)) o.koName = name;
+  var it = newItem(o); r.items.push(it);
+  addLog("스캔 신규 등록 | " + it.koName + " [" + it.code + "] 단가 " + fmt(price) + " 견적수량 " + qq + (inQ ? " / 입고 +" + inQ : ""));
+  scanMsg("신규 등록 완료: " + it.koName + " [" + it.code + "]" + (inQ ? " · 입고 +" + inQ : ""), "ok");
+  scanHistAdd("신규 등록" + (inQ ? "+입고 " + inQ : "") + " · " + it.koName + " [" + it.code + "]");
+  hideRegForm(); changed(); render(); $("scanInput").focus();
+}
+/* ---- 카메라 스캔 (BarcodeDetector → 미지원 시 ZXing 대체) ---- */
+function stopCam() {
+  scanState.vinArmed = false;
+  var c = scanState.cam; scanState.cam = null;
+  if (c) {
+    c.running = false;
+    if (c.timer) clearTimeout(c.timer);
+    if (c.zx) { try { c.zx.reset(); } catch (e) {} }
+    if (c.stream) c.stream.getTracks().forEach(function (t) { t.stop(); });
+  }
+  var v = $("scanVideo"); if (v) { v.srcObject = null; }
+  $("scanCam").classList.add("hidden");
+}
+function onCamCode(code) {
+  var c = scanState.cam; if (!c) return;
+  var now = Date.now();
+  if (code === c.lastCode && now - c.lastT < 2500) return;   /* 같은 코드 연속 인식 방지 */
+  c.lastCode = code; c.lastT = now;
+  $("scanInput").value = code; processScan(code);
+}
+function loadZXing() {
+  return new Promise(function (res, rej) {
+    if (window.ZXing) return res();
+    var s = document.createElement("script"); s.src = "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js";
+    s.onload = res; s.onerror = function () { rej(new Error("zxing")); }; document.head.appendChild(s);
+  });
+}
+function startCam() {
+  if (scanState.cam) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { alert("이 브라우저/환경에서는 카메라를 사용할 수 없습니다. (HTTPS 또는 localhost 필요)"); return; }
+  $("scanCam").classList.remove("hidden"); $("camStatus").textContent = "카메라 준비 중...";
+  var video = $("scanVideo"), c = { running: true, lastCode: "", lastT: 0, stream: null, timer: null, zx: null };
+  scanState.cam = c;
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).then(function (stream) {
+    if (!scanState.cam) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+    c.stream = stream; video.srcObject = stream; video.play();
+    if ("BarcodeDetector" in window) {
+      var det;
+      var go = function (formats) {
+        det = formats && formats.length ? new window.BarcodeDetector({ formats: formats }) : new window.BarcodeDetector();
+        $("camStatus").textContent = "스캔 중 · 바코드를 화면 중앙에 맞추세요";
+        var loop = function () {
+          if (!c.running) return;
+          det.detect(video).then(function (codes) {
+            if (codes && codes.length) onCamCode(codes[0].rawValue);
+          }).catch(function () {}).then(function () { if (c.running) c.timer = setTimeout(loop, 200); });
+        };
+        loop();
+      };
+      if (window.BarcodeDetector.getSupportedFormats) window.BarcodeDetector.getSupportedFormats().then(go, function () { go(null); }); else go(null);
+    } else {
+      $("camStatus").textContent = "스캔 라이브러리 불러오는 중...";
+      loadZXing().then(function () {
+        if (!c.running) return;
+        stream.getTracks().forEach(function (t) { t.stop(); }); c.stream = null;
+        c.zx = new window.ZXing.BrowserMultiFormatReader();
+        $("camStatus").textContent = "스캔 중 · 바코드를 화면 중앙에 맞추세요";
+        c.zx.decodeFromVideoDevice(undefined, "scanVideo", function (result) { if (result) onCamCode(result.getText()); });
+      }).catch(function () { $("camStatus").textContent = "카메라 스캔 라이브러리를 불러오지 못했습니다 (인터넷 확인)."; });
+    }
+  }).catch(function () { scanState.cam = null; $("scanCam").classList.add("hidden"); alert("카메라를 열 수 없습니다. 카메라 권한을 허용했는지 확인하세요."); });
+}
+function bindScanner() {
+  var inp = $("scanInput");
+  inp.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === "Tab") { var v = inp.value; if (!v.trim() && e.key === "Tab") return; e.preventDefault(); inp.value = ""; processScan(v); }
+  });
+  $("btnScanGo").addEventListener("click", function () { var v = inp.value; inp.value = ""; processScan(v); inp.focus(); });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="scanMode"]'), function (r) { r.addEventListener("change", function () { updateScanUi(); hideRegForm(); inp.focus(); }); });
+  $("btnRegOk").addEventListener("click", confirmRegister);
+  $("btnRegCancel").addEventListener("click", function () { hideRegForm(); scanMsg("신규 등록을 취소했습니다.", ""); inp.focus(); });
+  ["regCode", "regName", "regPrice", "regQty"].forEach(function (id) { $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); confirmRegister(); } }); });
+  $("btnScanCam").addEventListener("click", function () { scanState.vinArmed = false; startCam(); });
+  $("btnVinScan").addEventListener("click", function () { scanState.vinArmed = true; scanMsg("차대번호 스캔 대기: 다음에 스캔하는 바코드가 차대번호로 입력됩니다.", "warn"); startCam(); });
+  $("vin").addEventListener("input", updateVinHint);
+  $("vin").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === "Tab") { if (e.key === "Enter") e.preventDefault(); $("vin").blur(); } });
+  $("btnCamClose").addEventListener("click", stopCam);
+  /* 입력칸 밖에 포커스가 있어도 스캐너 입력(빠른 연속 타이핑 + Enter)을 자동 인식 */
+  document.addEventListener("keydown", function (e) {
+    var t = e.target, tag = t && t.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) return;
+    if (!$("fileModal").classList.contains("hidden")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var now = Date.now();
+    if (now - scanState.lastKeyT > 80) scanState.buf = "";
+    scanState.lastKeyT = now;
+    if (e.key === "Enter") { var b = scanState.buf; scanState.buf = ""; if (b.length >= 4) { e.preventDefault(); processScan(b); } return; }
+    if (e.key && e.key.length === 1) scanState.buf += e.key;
+  });
+  updateScanUi();
 }
 /* ---------- 이벤트 ---------- */
 document.addEventListener("DOMContentLoaded", function () {
- syncInputs(); render();
+ syncInputs(); render(); bindScanner();
  if (!window.XLSX) setStatus("엑셀 라이브러리 로드 실패 (불러오기/내보내기 제한)", "unk");
  $("savedCarSelect").addEventListener("change", function (e) { switchToCar(e.target.value, false); });
  $("btnSaveCarNow").addEventListener("click", function () { addLog("현재 차량 저장"); persist(); render(); if (sheetConfigOk(true)) pushToSheet(app.activeCarNo, true); });
@@ -1163,7 +1432,7 @@ document.addEventListener("DOMContentLoaded", function () {
  });
  $("vatMode").addEventListener("change", function () { app.vatMode = $("vatMode").value; persist(); render(); });
  $("carNo").addEventListener("change", onCarNoChange);
- ["carModel", "quoteNo", "vendor"].forEach(function (id) { $(id).addEventListener("change", onMetaChange); });
+ ["carModel", "vin", "vendor"].forEach(function (id) { $(id).addEventListener("change", onMetaChange); });
  $("vendorSelect").addEventListener("change", function (e) { if (e.target.value) { $("vendor").value = e.target.value; addLog("공급처 선택: " + e.target.value); onMetaChange(); render(); } });
  $("btnToggleParser").addEventListener("click", function () { $("parserBox").classList.toggle("hidden"); });
  $("btnOpenBulkRegisterInline").addEventListener("click", function () { $("parserBox").classList.remove("hidden"); $("rawQuoteInput").focus(); });
