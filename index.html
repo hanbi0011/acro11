@@ -77,126 +77,119 @@ td.center,th.center{text-align:center;white-space:nowrap}
 </head>
 <body>
 <div class="container">
-  <div class="header">
-    <div>
-      <h1>부품 입출고 관리 시스템 v2</h1>
-      <div class="sub">차량별 관리 · 공급처(청주 BYD / 대전 BYD / 대전 지프) · 구글 시트 저장 · 엑셀 실시간 새로고침 연동</div>
-    </div>
-    <div class="btn-group">
-      <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" style="display:none" />
-      <button id="btnToggleParser" class="primary" type="button">일괄 등록</button>
-      <button id="btnBulkDeleteParts" class="danger" type="button">일괄 삭제</button>
-      <button id="btnRetranslate" type="button">전체 한글명 재변환</button>
-      <button id="btnImportExcel" type="button">엑셀/CSV 불러오기</button>
-      <button id="btnExportAllCarsExcel" class="success" type="button">차량별 한눈에 보기(.xlsx)</button>
-      <button id="btnExportCsv" type="button">CSV 내보내기</button>
-      <button id="btnResetSample" type="button">05노7580 샘플 복원</button>
-    </div>
-  </div>
-
-  <div class="kpi-grid">
-    <div class="kpi"><div class="label" id="kpiQuoteLabel">견적 부품 총액 (VAT 별도)</div><div class="val" id="kpiQuoteAmt">0원</div></div>
-    <div class="kpi"><div class="label">입고 완료 금액</div><div class="val blue" id="kpiInAmt">0원</div></div>
-    <div class="kpi"><div class="label">출고 처리 금액</div><div class="val green" id="kpiOutAmt">0원</div></div>
-    <div class="kpi"><div class="label">현재고 금액 (입고 - 출고)</div><div class="val amber" id="kpiStockAmt">0원</div></div>
-  </div>
-
-  <div class="panel">
-    <div class="sync-grid">
-      <div><label for="savedCarSelect">저장된 차량 전환</label><select id="savedCarSelect"></select></div>
-      <div><label for="sheetWebAppUrl">Apps Script 웹앱 URL (비워 두면 동기화 안 함)</label><input id="sheetWebAppUrl" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" /></div>
-      <div><label for="sheetToken">API 토큰 (setupToken 실행 로그 값)</label><input id="sheetToken" type="password" placeholder="토큰" autocomplete="off" /></div>
-    </div>
-    <div class="sync-row2">
-      <button id="btnSaveCarNow" class="primary" type="button">현재 차량 저장</button>
-      <button id="btnPushSheet" class="success" type="button">시트에 저장</button>
-      <button id="btnPullSheet" type="button">시트에서 불러오기</button>
-      <button id="btnCopyExcelLink" type="button">엑셀용 CSV 링크 복사</button>
-      <label class="chk"><input id="autoSync" type="checkbox" /> 변경 시 자동 저장 (기본 꺼짐)</label>
-      <span id="syncStatus" class="status">동기화 상태: 대기</span>
-    </div>
-    <div class="meta-bar">
-      <div><label for="carNo">차량번호</label><input id="carNo" /></div>
-      <div><label for="carModel">차종</label><input id="carModel" /></div>
-      <div><label for="quoteNo">견적번호</label><input id="quoteNo" /></div>
-      <div>
-        <label for="vendor">공급처 (청주 BYD / 대전 BYD / 대전 지프)</label>
-        <div class="vendor-combo">
-          <select id="vendorSelect" aria-label="공급처 선택">
-            <option value="">선택/직접입력</option><option value="청주 BYD">청주 BYD</option><option value="대전 BYD">대전 BYD</option><option value="대전 지프">대전 지프</option>
-          </select>
-          <input id="vendor" />
-        </div>
-      </div>
-      <div>
-        <label for="vatMode">VAT 표시 기준 (내보내기/시트는 항상 공급가액)</label>
-        <select id="vatMode"><option value="supply">공급가액 기준 (VAT 별도)</option><option value="vat">VAT 10% 포함 기준</option></select>
-      </div>
-    </div>
-    <div id="parserBox" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb">
-      <label for="rawQuoteInput">부품 일괄 등록 (부품명, 품번, 수량, 단가 순 — 탭/콤마/공백, 천 단위 쉼표 지원)</label>
-      <textarea id="rawQuoteInput" placeholder="ALLOY WHEEL&#9;PSA98281860XY&#9;1&#9;553,100"></textarea>
-      <div style="margin-top:8px" class="btn-group">
-        <button id="btnParseReplace" class="primary" type="button">일괄 등록 (기존 목록 교체)</button>
-        <button id="btnParseAppend" type="button">기존 목록에 추가</button>
-        <button id="btnClearParserText" type="button">입력란 지우기</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="panel">
-    <h2>견적서(PDF) · 도면 · 사진 · 파일 첨부</h2>
-    <div id="fileDropZone" class="file-drop">
-      <div>
-        <div style="font-weight:700;font-size:13px">견적서 PDF를 올리면 품목을 읽어 미리보기 확인 후 기존 목록에 병합합니다 (입고/출고 수량 보존)</div>
-        <div class="sub">파일 선택 · 드래그 · 붙여넣기(Ctrl+V) 지원. 인식하지 못한 파일은 첨부만 되고 품목은 추가되지 않습니다. 카드 [삭제]는 첨부 파일만 제거합니다.</div>
-      </div>
-      <div class="btn-group">
-        <input id="anyFileInput" type="file" accept="*/*" multiple style="display:none" />
-        <input id="itemAnyFileInput" type="file" accept="*/*" style="display:none" />
-        <button id="btnSelectFiles" class="primary" type="button">파일 / PDF 첨부</button>
-      </div>
-    </div>
-    <div id="fileGallery" class="file-gallery"></div>
-  </div>
-
-  <div class="panel">
-    <div class="panel-head-row">
-      <h2>부품 입출고 내역</h2>
-      <div class="btn-group">
-        <button id="btnOpenBulkRegisterInline" class="small primary" type="button">일괄 등록</button>
-        <button id="btnBulkDeletePartsInline" class="small danger" type="button">일괄 삭제</button>
-      </div>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr>
-          <th>상태</th><th>품번(코드)</th><th>부품 명칭 (한글 / 원문)</th>
-          <th class="num">단가</th><th class="num">견적수량</th><th class="num">입고수량</th><th class="num">출고수량</th><th class="num">현재고</th>
-          <th class="num">입고금액</th><th class="num">출고금액</th><th class="center">입출고 / 파일 / 한글수정</th>
-        </tr></thead>
-        <tbody id="partTableBody"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <div class="panel"><h2>입출고 이력 로그</h2><div class="log-list" id="logList"></div></div>
+ <div class="header">
+ <div>
+ <h1>부품 입출고 관리 시스템 v2</h1>
+ <div class="sub">차량별 관리 · 공급처(청주 BYD / 대전 BYD / 대전 지프) · 구글 시트 저장 · 엑셀 실시간 새로고침 연동</div>
+ </div>
+ <div class="btn-group">
+ <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" style="display:none" />
+ <button id="btnToggleParser" class="primary" type="button">일괄 등록</button>
+ <button id="btnBulkDeleteParts" class="danger" type="button">일괄 삭제</button>
+ <button id="btnRetranslate" type="button">전체 한글명 재변환</button>
+ <button id="btnImportExcel" type="button">엑셀/CSV 불러오기</button>
+ <button id="btnExportAllCarsExcel" class="success" type="button">차량별 한눈에 보기(.xlsx)</button>
+ <button id="btnExportCsv" type="button">CSV 내보내기</button>
+ <button id="btnResetSample" type="button">05노7580 샘플 복원</button>
+ </div>
+ </div>
+ <div class="kpi-grid">
+ <div class="kpi"><div class="label" id="kpiQuoteLabel">견적 부품 총액 (VAT 별도)</div><div class="val" id="kpiQuoteAmt">0원</div></div>
+ <div class="kpi"><div class="label">입고 완료 금액</div><div class="val blue" id="kpiInAmt">0원</div></div>
+ <div class="kpi"><div class="label">출고 처리 금액</div><div class="val green" id="kpiOutAmt">0원</div></div>
+ <div class="kpi"><div class="label">현재고 금액 (입고 - 출고)</div><div class="val amber" id="kpiStockAmt">0원</div></div>
+ </div>
+ <div class="panel">
+ <div class="sync-grid">
+ <div><label for="savedCarSelect">저장된 차량 전환</label><select id="savedCarSelect"></select></div>
+ <div><label for="sheetWebAppUrl">Apps Script 웹앱 URL (비워 두면 동기화 안 함)</label><input id="sheetWebAppUrl" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" /></div>
+ <div><label for="sheetToken">API 토큰 (setupToken 실행 로그 값)</label><input id="sheetToken" type="password" placeholder="토큰" autocomplete="off" /></div>
+ </div>
+ <div class="sync-row2">
+ <button id="btnSaveCarNow" class="primary" type="button">현재 차량 저장</button>
+ <button id="btnPushSheet" class="success" type="button">시트에 저장</button>
+ <button id="btnPullSheet" type="button">시트에서 불러오기</button>
+ <button id="btnCopyExcelLink" type="button">엑셀용 CSV 링크 복사</button>
+ <label class="chk"><input id="autoSync" type="checkbox" /> 변경 시 자동 저장 (기본 꺼짐)</label>
+ <span id="syncStatus" class="status">동기화 상태: 대기</span>
+ </div>
+ <div class="meta-bar">
+ <div><label for="carNo">차량번호</label><input id="carNo" /></div>
+ <div><label for="carModel">차종</label><input id="carModel" /></div>
+ <div><label for="quoteNo">견적번호</label><input id="quoteNo" /></div>
+ <div>
+ <label for="vendor">공급처 (청주 BYD / 대전 BYD / 대전 지프)</label>
+ <div class="vendor-combo">
+ <select id="vendorSelect" aria-label="공급처 선택">
+ <option value="">선택/직접입력</option><option value="청주 BYD">청주 BYD</option><option value="대전 BYD">대전 BYD</option><option value="대전 지프">대전 지프</option>
+ </select>
+ <input id="vendor" />
+ </div>
+ </div>
+ <div>
+ <label for="vatMode">VAT 표시 기준 (내보내기/시트는 항상 공급가액)</label>
+ <select id="vatMode"><option value="supply">공급가액 기준 (VAT 별도)</option><option value="vat">VAT 10% 포함 기준</option></select>
+ </div>
+ </div>
+ <div id="parserBox" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb">
+ <label for="rawQuoteInput">부품 일괄 등록 (부품명, 품번, 수량, 단가 순 — 탭/콤마/공백, 천 단위 쉼표 지원)</label>
+ <textarea id="rawQuoteInput" placeholder="ALLOY WHEEL&#9;PSA98281860XY&#9;1&#9;553,100"></textarea>
+ <div style="margin-top:8px" class="btn-group">
+ <button id="btnParseReplace" class="primary" type="button">일괄 등록 (기존 목록 교체)</button>
+ <button id="btnParseAppend" type="button">기존 목록에 추가</button>
+ <button id="btnClearParserText" type="button">입력란 지우기</button>
+ </div>
+ </div>
+ </div>
+ <div class="panel">
+ <h2>견적서(PDF) · 도면 · 사진 · 파일 첨부</h2>
+ <div id="fileDropZone" class="file-drop">
+ <div>
+ <div style="font-weight:700;font-size:13px">견적서 PDF를 올리면 품목을 읽어 미리보기 확인 후 기존 목록에 병합합니다 (입고/출고 수량 보존)</div>
+ <div class="sub">파일 선택 · 드래그 · 붙여넣기(Ctrl+V) 지원. 인식하지 못한 파일은 첨부만 되고 품목은 추가되지 않습니다. 카드 [삭제]는 첨부 파일만 제거합니다.</div>
+ </div>
+ <div class="btn-group">
+ <input id="anyFileInput" type="file" accept="*/*" multiple style="display:none" />
+ <input id="itemAnyFileInput" type="file" accept="*/*" style="display:none" />
+ <button id="btnSelectFiles" class="primary" type="button">파일 / PDF 첨부</button>
+ </div>
+ </div>
+ <div id="fileGallery" class="file-gallery"></div>
+ </div>
+ <div class="panel">
+ <div class="panel-head-row">
+ <h2>부품 입출고 내역</h2>
+ <div class="btn-group">
+ <button id="btnOpenBulkRegisterInline" class="small primary" type="button">일괄 등록</button>
+ <button id="btnBulkDeletePartsInline" class="small danger" type="button">일괄 삭제</button>
+ </div>
+ </div>
+ <div class="table-wrap">
+ <table>
+ <thead><tr>
+ <th>상태</th><th>품번(코드)</th><th>부품 명칭 (한글 / 원문)</th>
+ <th class="num">단가</th><th class="num">견적수량</th><th class="num">입고수량</th><th class="num">출고수량</th><th class="num">현재고</th>
+ <th class="num">입고금액</th><th class="num">출고금액</th><th class="center">입출고 / 파일 / 한글수정</th>
+ </tr></thead>
+ <tbody id="partTableBody"></tbody>
+ </table>
+ </div>
+ </div>
+ <div class="panel"><h2>입출고 이력 로그</h2><div class="log-list" id="logList"></div></div>
 </div>
-
 <div id="fileModal" class="modal-backdrop hidden">
-  <div class="modal-box">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <strong id="modalTitle">첨부 파일 보기</strong>
-      <div class="btn-group">
-        <a id="modalDownloadLink" href="#" download style="text-decoration:none"><button class="small primary" type="button">파일 다운로드</button></a>
-        <button id="btnCloseModal" class="small" type="button">닫기</button>
-      </div>
-    </div>
-    <div id="modalPreviewArea"></div>
-    <div id="modalMeta" class="sub"></div>
-  </div>
+ <div class="modal-box">
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+ <strong id="modalTitle">첨부 파일 보기</strong>
+ <div class="btn-group">
+ <a id="modalDownloadLink" href="#" download style="text-decoration:none"><button class="small primary" type="button">파일 다운로드</button></a>
+ <button id="btnCloseModal" class="small" type="button">닫기</button>
+ </div>
+ </div>
+ <div id="modalPreviewArea"></div>
+ <div id="modalMeta" class="sub"></div>
+ </div>
 </div>
-
 <script>
 (function () {
 "use strict";
@@ -204,812 +197,805 @@ var STORAGE_KEY = "acro_parts_io_fleet_v13";
 var DB_NAME = "acro_parts_files_v1";
 var ALLOWED_URL_PREFIX = "https://script.google.com/";
 var SUMMARY_SHEET = "차량별_한눈에보기";
-
 if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+ window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
-
 /*PURE_START*/
 var EXACT_DICT = {"ALLOY WHEEL":"알로이 휠","WHEEL":"휠","WING MOULDING":"윙 몰딩","REAR BUMPER":"리어 범퍼","FRONT BUMPER":"프론트 범퍼","SET REINFORFORC":"보강재 세트","REINFORCEMENT":"보강재","BRACKET SET":"브래킷 세트","BUMPER MOULDING":"범퍼 몰딩","BUMPER SKIRT":"범퍼 스커트","ASSEMBLY VALVE":"밸브 어셈블리","VALVE ASSY":"밸브 어셈블리","W/STRIP":"웨더스트립","WSTRIP":"웨더스트립","WEATHERSTRIP":"웨더스트립","WEATHER STRIP":"웨더스트립","C/MEMBER":"크로스멤버","CMEMBER":"크로스멤버","CROSS MEMBER":"크로스멤버","CROSSMEMBER":"크로스멤버","GARNISH":"가니쉬"};
 var WORD_DICT = {"ALLOY":"알로이","WHEEL":"휠","WING":"윙","MOULDING":"몰딩","MOLDING":"몰딩","REAR":"리어","FRONT":"프론트","BUMPER":"범퍼","SET":"세트","REINFORC":"보강재","REINFORCEMENT":"보강재","BRACKET":"브래킷","SKIRT":"스커트","ASSEMBLY":"어셈블리","ASSY":"어셈블리","VALVE":"밸브","W/STRIP":"웨더스트립","WSTRIP":"웨더스트립","WEATHERSTRIP":"웨더스트립","WEATHER":"웨더","STRIP":"스트립","C/MEMBER":"크로스멤버","CMEMBER":"크로스멤버","CROSS":"크로스","MEMBER":"멤버","CROSSMEMBER":"크로스멤버","GARNISH":"가니쉬"};
-
 function hasKorean(s) { return /[가-힣]/.test(String(s || "")); }
 function normalizeSpace(s) { return String(s || "").replace(/\s+/g, " ").trim(); }
 function toKoreanPartName(rawName, customDict) {
-  var dict = customDict || {};
-  var cleaned = normalizeSpace(rawName);
-  if (!cleaned) return "미지정 부품";
-  if (hasKorean(cleaned)) return cleaned;
-  var upper = cleaned.toUpperCase();
-  if (dict[upper]) return dict[upper];
-  if (EXACT_DICT[upper]) return EXACT_DICT[upper];
-  var pre = upper.split("W/STRIP").join("웨더스트립").split("C/MEMBER").join("크로스멤버");
-  var parts = pre.split(/[\s_-]+/), out = [];
-  for (var i = 0; i < parts.length; i++) {
-    var t = parts[i];
-    if (!t) continue;
-    out.push(dict[t] || WORD_DICT[t] || t);
-  }
-  return out.join(" ");
+ var dict = customDict || {};
+ var cleaned = normalizeSpace(rawName);
+ if (!cleaned) return "미지정 부품";
+ if (hasKorean(cleaned)) return cleaned;
+ var upper = cleaned.toUpperCase();
+ if (dict[upper]) return dict[upper];
+ if (EXACT_DICT[upper]) return EXACT_DICT[upper];
+ var pre = upper.split("W/STRIP").join("웨더스트립").split("C/MEMBER").join("크로스멤버");
+ var parts = pre.split(/[\s_-]+/), out = [];
+ for (var i = 0; i < parts.length; i++) {
+ var t = parts[i];
+ if (!t) continue;
+ out.push(dict[t] || WORD_DICT[t] || t);
+ }
+ return out.join(" ");
 }
 function parseNum(v) {
-  var s = String(v === null || v === undefined ? "" : v).replace(/,/g, "").trim();
-  if (!/\d/.test(s)) return NaN;
-  return Number(s.replace(/[^\d.\-]/g, ""));
+ var s = String(v === null || v === undefined ? "" : v).replace(/,/g, "").trim();
+ if (!/\d/.test(s)) return NaN;
+ return Number(s.replace(/[^\d.\-]/g, ""));
 }
 function safeNum(v, def) { var n = parseNum(v); return isFinite(n) ? n : def; }
 function isCodeToken(t) {
-  t = String(t || "").trim();
-  if (t.length < 6 || t.length === 17) return false;           // 17자리 = VIN
-  if (/^RVO/i.test(t)) return false;                            // 견적번호
-  return /^(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,}$/i.test(t);
+ t = String(t || "").trim();
+ if (t.length < 6 || t.length === 17) return false;           // 17자리 = VIN
+ if (/^RVO/i.test(t)) return false;                            // 견적번호
+ return /^(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,}$/i.test(t);
 }
-
 var NAME_VOCAB = {};
 ("lower upper arch wheel trim panel assembly bumper bracket license plate side glass front rear right left series trunk body logo cover " +
  "lamp light mirror door handle seat fender hood grille garnish molding moulding member bolt nut clip washer sensor switch bar frame stay " +
  "inner outer center support reinforcement absorber spoiler skirt carrier retainer protector damper pad hose pipe tube valve filter cap").split(" ")
  .forEach(function (w) { NAME_VOCAB[w] = true; });
 function fixSplitWords(name) {
-  var tk = String(name || "").split(" "), out = [];
-  for (var i = 0; i < tk.length; i++) {
-    var a = tk[i], b = tk[i + 1];
-    if (b !== undefined && /^[A-Za-z]+$/.test(a) && /^[A-Za-z]+$/.test(b)) {
-      var j = (a + b).toLowerCase();
-      if (NAME_VOCAB[j] && !(NAME_VOCAB[a.toLowerCase()] && NAME_VOCAB[b.toLowerCase()])) { out.push(a + b); i++; continue; }
-    }
-    out.push(a);
-  }
-  return out.join(" ");
+ var tk = String(name || "").split(" "), out = [];
+ for (var i = 0; i < tk.length; i++) {
+ var a = tk[i], b = tk[i + 1];
+ if (b !== undefined && /^[A-Za-z]+$/.test(a) && /^[A-Za-z]+$/.test(b)) {
+ var j = (a + b).toLowerCase();
+ if (NAME_VOCAB[j] && !(NAME_VOCAB[a.toLowerCase()] && NAME_VOCAB[b.toLowerCase()])) { out.push(a + b); i++; continue; }
+ }
+ out.push(a);
+ }
+ return out.join(" ");
 }
 function parseServiceStatement(text) {
-  var t = String(text || "").replace(/\s+/g, " ");
-  var re = /부품\s*\[([0-9A-Za-z][0-9A-Za-z\-]{3,})\]\s*(.+?)\s+([A-F])\s+(\d+(?:\.\d+)?)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)/g;
-  var m, items = [], byCode = {};
-  while ((m = re.exec(t)) !== null) {
-    var code = m[1].toUpperCase();
-    var name = fixSplitWords(m[2].replace(/\s+/g, " ").trim());
-    var qty = Number(m[4]) || 1, price = Number(m[5].replace(/,/g, "")) || 0;
-    if (!(price > 0)) continue;
-    if (byCode[code]) { byCode[code].quoteQty += qty; continue; }
-    byCode[code] = { code: code, rawName: name, price: price, quoteQty: qty };
-    items.push(byCode[code]);
-  }
-  var car = t.match(/등록번호\s*(\d{2,3}[가-힣]\d{4})/) || t.match(/(\d{2,3}[가-힣]\d{4})/);
-  var model = t.match(/차명\s*\(?차종\)?\s*([A-Za-z0-9][A-Za-z0-9\-]*)/);
-  var ro = t.match(/RO\s*번호\s*([A-Z0-9]{6,})/i);
-  var sub = t.match(/소계\s+([\d,]+)/);
-  var vendor = "";
-  if (/대전\s*서비스센터|비전모빌리티\s*대전|대전\s*BYD/.test(t)) vendor = "대전 BYD";
-  else if (/청주\s*BYD/.test(t)) vendor = "청주 BYD";
-  return { carNo: car ? car[1] : "", carModel: model ? model[1] : "", quoteNo: ro ? ro[1].toUpperCase() : "",
-    vendor: vendor, subtotal: sub ? Number(sub[1].replace(/,/g, "")) : 0, items: items };
+ var t = String(text || "").replace(/\s+/g, " ");
+ var re = /(부품|공임)?\s*\[([0-9A-Za-z][0-9A-Za-z\-]{3,})\]\s*(.+?)\s+(?:부품\s+)?([A-F])\s+(\d+(?:\.\d+)?)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)/g;
+ var m, items = [], byCode = {};
+ while ((m = re.exec(t)) !== null) {
+ if (m[1] === "공임") continue;
+ var code = m[2].toUpperCase();
+ var name = fixSplitWords(m[3].replace(/\s+/g, " ").replace(/\s*부품$/, "").trim());
+ var qty = Number(m[5]) || 1, price = Number(m[6].replace(/,/g, "")) || 0;
+ if (!(price > 0)) continue;
+ if (byCode[code]) { byCode[code].quoteQty += qty; continue; }
+ byCode[code] = { code: code, rawName: name, price: price, quoteQty: qty };
+ items.push(byCode[code]);
+ }
+ var car = t.match(/등록번호\s*(\d{2,3}[가-힣]\d{4})/) || t.match(/(\d{2,3}[가-힣]\d{4})/);
+ var model = t.match(/차명\s*\(?차종\)?\s*([A-Za-z0-9][A-Za-z0-9\-]*)/);
+ var ro = t.match(/RO\s*번호\s*([A-Z0-9]{6,})/i);
+ var sub = t.match(/소계\s+([\d,]+)/);
+ var vendor = "";
+ if (/대전\s*서비스센터|비전모빌리티\s*대전|대전\s*BYD/.test(t)) vendor = "대전 BYD";
+ else if (/청주\s*BYD/.test(t)) vendor = "청주 BYD";
+ return { carNo: car ? car[1] : "", carModel: model ? model[1] : "", quoteNo: ro ? ro[1].toUpperCase() : "",
+ vendor: vendor, subtotal: sub ? Number(sub[1].replace(/,/g, "")) : 0, items: items };
 }
 function parseQuoteFromTextLines(lines, fallbackCarNo, rows) {
-  var stmt = parseServiceStatement((rows && rows.length ? rows : lines).join(" "));
-  if (stmt.items.length) { if (!stmt.carNo) stmt.carNo = fallbackCarNo || ""; return stmt; }
-  var fullText = lines.join("\n");
-  var carMatch = fullText.match(/\d{2,3}[가-힣]\d{4}/);
-  var quoteMatch = fullText.match(/RVO[0-9A-Z]+/i);
-  var modelMatch = fullText.match(/e-2008\s*GT/i);
-  var vendorMatch = fullText.match(/(청주\s*BYD|대전\s*BYD|대전\s*지프)/);
-  var items = [], byCode = {};
-  for (var i = 0; i < lines.length; i++) {
-    var tok = lines[i].trim();
-    if (!isCodeToken(tok)) continue;
-    var rawName = "";
-    for (var back = i - 1; back >= 0 && back >= i - 3; back--) {
-      var prev = lines[back].trim();
-      if (!prev) continue;
-      if (/^[A-F]$/.test(prev) || /^[\d.,]+$/.test(prev) || isCodeToken(prev)) continue;
-      if (/견적|합계|코드/.test(prev)) continue;
-      rawName = prev; break;
-    }
-    var qty = null, price = 0;
-    for (var fwd = i + 1; fwd < lines.length && fwd <= i + 8; fwd++) {
-      var nx = lines[fwd].trim();
-      if (!nx) continue;
-      if (isCodeToken(nx)) break;
-      if (/^[A-F]$/.test(nx)) continue;
-      if (!price && (/^\d{1,3}(,\d{3})+$/.test(nx) || /^\d{4,}$/.test(nx))) price = Number(nx.replace(/,/g, ""));
-      else if (qty === null && /^\d{1,3}(\.\d+)?$/.test(nx)) qty = Number(nx);
-      if (price && qty !== null) break;
-    }
-    if (!rawName || !(price > 0)) continue;
-    var code = tok.toUpperCase();
-    var q = qty && qty > 0 ? qty : 1;
-    if (byCode[code]) { byCode[code].quoteQty += q; continue; }
-    byCode[code] = { code: code, rawName: rawName, price: price, quoteQty: q };
-    items.push(byCode[code]);
-  }
-  return {
-    carNo: (carMatch && carMatch[0]) || fallbackCarNo || "",
-    carModel: (modelMatch && modelMatch[0]) || "",
-    quoteNo: (quoteMatch && quoteMatch[0].toUpperCase()) || "",
-    vendor: (vendorMatch && vendorMatch[0].replace(/\s+/g, " ")) || "",
-    items: items
-  };
+ var cands = [lines.join(" ")];
+ if (rows && rows.length) cands.push(rows.join(" "));
+ var stmt = null, bestScore = -1;
+ cands.forEach(function (txt) {
+ var st = parseServiceStatement(txt);
+ var sum = st.items.reduce(function (a, x) { return a + x.price * x.quoteQty; }, 0);
+ var score = st.items.length + (st.subtotal && sum === st.subtotal ? 100 : 0);
+ if (st.items.length && score > bestScore) { stmt = st; bestScore = score; }
+ });
+ if (stmt) { if (!stmt.carNo) stmt.carNo = fallbackCarNo || ""; return stmt; }
+ var fullText = lines.join("\n");
+ var carMatch = fullText.match(/\d{2,3}[가-힣]\d{4}/);
+ var quoteMatch = fullText.match(/RVO[0-9A-Z]+/i);
+ var modelMatch = fullText.match(/e-2008\s*GT/i);
+ var vendorMatch = fullText.match(/(청주\s*BYD|대전\s*BYD|대전\s*지프)/);
+ var items = [], byCode = {};
+ for (var i = 0; i < lines.length; i++) {
+ var tok = lines[i].trim();
+ if (!isCodeToken(tok)) continue;
+ var rawName = "";
+ for (var back = i - 1; back >= 0 && back >= i - 3; back--) {
+ var prev = lines[back].trim();
+ if (!prev) continue;
+ if (/^[A-F]$/.test(prev) || /^[\d.,]+$/.test(prev) || isCodeToken(prev)) continue;
+ if (/견적|합계|코드/.test(prev)) continue;
+ rawName = prev; break;
+ }
+ var qty = null, price = 0;
+ for (var fwd = i + 1; fwd < lines.length && fwd <= i + 8; fwd++) {
+ var nx = lines[fwd].trim();
+ if (!nx) continue;
+ if (isCodeToken(nx)) break;
+ if (/^[A-F]$/.test(nx)) continue;
+ if (!price && (/^\d{1,3}(,\d{3})+$/.test(nx) || /^\d{4,}$/.test(nx))) price = Number(nx.replace(/,/g, ""));
+ else if (qty === null && /^\d{1,3}(\.\d+)?$/.test(nx)) qty = Number(nx);
+ if (price && qty !== null) break;
+ }
+ if (!rawName || !(price > 0)) continue;
+ var code = tok.toUpperCase();
+ var q = qty && qty > 0 ? qty : 1;
+ if (byCode[code]) { byCode[code].quoteQty += q; continue; }
+ byCode[code] = { code: code, rawName: rawName, price: price, quoteQty: q };
+ items.push(byCode[code]);
+ }
+ return {
+ carNo: (carMatch && carMatch[0]) || fallbackCarNo || "",
+ carModel: (modelMatch && modelMatch[0]) || "",
+ quoteNo: (quoteMatch && quoteMatch[0].toUpperCase()) || "",
+ vendor: (vendorMatch && vendorMatch[0].replace(/\s+/g, " ")) || "",
+ items: items
+ };
 }
 function splitBulkLine(line) {
-  var s = String(line || "").trim();
-  if (!s) return [];
-  var cells;
-  if (s.indexOf("\t") >= 0) return s.split("\t").map(function (c) { return c.trim(); });
-  if (s.indexOf(",") >= 0) {
-    var re = /("([^"]|"")*"|[^,]*)(,|$)/g, m; cells = [];
-    while ((m = re.exec(s)) !== null) {
-      cells.push(m[1].replace(/^"|"$/g, "").replace(/""/g, '"').trim());
-      if (m[3] === "") break;
-    }
-    if (cells.length === 4) return cells;
-  }
-  var tokens = s.split(/\s+/);
-  if (tokens.length >= 4) {
-    return [tokens.slice(0, tokens.length - 3).join(" "), tokens[tokens.length - 3], tokens[tokens.length - 2], tokens[tokens.length - 1]];
-  }
-  return tokens;
+ var s = String(line || "").trim();
+ if (!s) return [];
+ var cells;
+ if (s.indexOf("\t") >= 0) return s.split("\t").map(function (c) { return c.trim(); });
+ if (s.indexOf(",") >= 0) {
+ var re = /("([^"]|"")*"|[^,]*)(,|$)/g, m; cells = [];
+ while ((m = re.exec(s)) !== null) {
+ cells.push(m[1].replace(/^"|"$/g, "").replace(/""/g, '"').trim());
+ if (m[3] === "") break;
+ }
+ if (cells.length === 4) return cells;
+ }
+ var tokens = s.split(/\s+/);
+ if (tokens.length >= 4) {
+ return [tokens.slice(0, tokens.length - 3).join(" "), tokens[tokens.length - 3], tokens[tokens.length - 2], tokens[tokens.length - 1]];
+ }
+ return tokens;
 }
 function parseBulkText(text, customDict) {
-  var lines = String(text || "").split(/\r?\n/), out = [];
-  for (var i = 0; i < lines.length; i++) {
-    var cells = splitBulkLine(lines[i]);
-    if (cells.length < 4) continue;
-    if (cells[0] === "부품명" || cells[0] === "차량번호") continue;
-    var price = safeNum(cells[3], NaN);
-    if (!cells[0] || !cells[1] || !isFinite(price)) continue;
-    out.push({ rawName: cells[0], code: cells[1].toUpperCase(), quoteQty: safeNum(cells[2], 1), price: price });
-  }
-  return out;
+ var lines = String(text || "").split(/\r?\n/), out = [];
+ for (var i = 0; i < lines.length; i++) {
+ var cells = splitBulkLine(lines[i]);
+ if (cells.length < 4) continue;
+ if (cells[0] === "부품명" || cells[0] === "차량번호") continue;
+ var price = safeNum(cells[3], NaN);
+ if (!cells[0] || !cells[1] || !isFinite(price)) continue;
+ out.push({ rawName: cells[0], code: cells[1].toUpperCase(), quoteQty: safeNum(cells[2], 1), price: price });
+ }
+ return out;
 }
 /*PURE_END*/
-
 var SAMPLE_RAW_ITEMS = [
-  {code:"PSA98281860XY",rawName:"ALLOY WHEEL",price:553100,quoteQty:1},
-  {code:"PSA98257365XT",rawName:"WING MOULDING",price:180100,quoteQty:1},
-  {code:"PSA98257367XT",rawName:"WING MOULDING",price:180100,quoteQty:1},
-  {code:"PSA98385170XT",rawName:"REAR BUMPER",price:337400,quoteQty:1},
-  {code:"PSA1668511480",rawName:"SET REINFORFORC",price:122800,quoteQty:1},
-  {code:"PSA1682393380",rawName:"BRACKET SET",price:55300,quoteQty:1},
-  {code:"PSA98259524YS",rawName:"BUMPER MOULDING",price:99400,quoteQty:1},
-  {code:"PSA98259672XT",rawName:"BUMPER SKIRT",price:195300,quoteQty:1},
-  {code:"PSA540401",rawName:"ASSEMBLY VALVE",price:5000,quoteQty:1}
+ {code:"PSA98281860XY",rawName:"ALLOY WHEEL",price:553100,quoteQty:1},
+ {code:"PSA98257365XT",rawName:"WING MOULDING",price:180100,quoteQty:1},
+ {code:"PSA98257367XT",rawName:"WING MOULDING",price:180100,quoteQty:1},
+ {code:"PSA98385170XT",rawName:"REAR BUMPER",price:337400,quoteQty:1},
+ {code:"PSA1668511480",rawName:"SET REINFORFORC",price:122800,quoteQty:1},
+ {code:"PSA1682393380",rawName:"BRACKET SET",price:55300,quoteQty:1},
+ {code:"PSA98259524YS",rawName:"BUMPER MOULDING",price:99400,quoteQty:1},
+ {code:"PSA98259672XT",rawName:"BUMPER SKIRT",price:195300,quoteQty:1},
+ {code:"PSA540401",rawName:"ASSEMBLY VALVE",price:5000,quoteQty:1}
 ];
-
 /* ---------- 상태 ---------- */
 var uidSeq = 0;
 function uid() { uidSeq++; return Date.now().toString(36) + uidSeq.toString(36) + Math.random().toString(36).slice(2, 6); }
 function newItem(o) {
-  return { id: uid(), code: o.code || "", rawName: o.rawName || "", koName: o.koName || toKoreanPartName(o.rawName, (typeof app === "object" && app) ? app.customDict : {}),
-    price: Number(o.price) || 0, quoteQty: (o.quoteQty === undefined || !isFinite(o.quoteQty)) ? 1 : Number(o.quoteQty),
-    inQty: Number(o.inQty) || 0, outQty: Number(o.outQty) || 0, fileId: o.fileId || "", fileName: o.fileName || "", fileKind: o.fileKind || "" };
+ return { id: uid(), code: o.code || "", rawName: o.rawName || "", koName: o.koName || toKoreanPartName(o.rawName, (typeof app === "object" && app) ? app.customDict : {}),
+ price: Number(o.price) || 0, quoteQty: (o.quoteQty === undefined || !isFinite(o.quoteQty)) ? 1 : Number(o.quoteQty),
+ inQty: Number(o.inQty) || 0, outQty: Number(o.outQty) || 0, fileId: o.fileId || "", fileName: o.fileName || "", fileKind: o.fileKind || "" };
 }
 function newCarRecord(carNo, preset) {
-  var p = preset || {};
-  return { meta: { carNo: carNo, carModel: p.carModel || "", quoteNo: p.quoteNo || "", vendor: p.vendor || "" },
-    items: [], files: [], logs: [carNo + " 차량 기록 시작"], pendingOldCarNo: "", allowEmptyOnce: false };
+ var p = preset || {};
+ return { meta: { carNo: carNo, carModel: p.carModel || "", quoteNo: p.quoteNo || "", vendor: p.vendor || "" },
+ items: [], files: [], logs: [carNo + " 차량 기록 시작"], pendingOldCarNo: "", allowEmptyOnce: false };
 }
 function buildSampleRecord() {
-  var rec = newCarRecord("05노7580", { carModel: "e-2008 GT", quoteNo: "RVO261127004", vendor: "대전 지프" });
-  rec.items = SAMPLE_RAW_ITEMS.map(function (x) { return newItem(x); });
-  rec.logs = ["샘플 로드: 05노7580 견적서 품목 " + rec.items.length + "건"];
-  return rec;
+ var rec = newCarRecord("05노7580", { carModel: "e-2008 GT", quoteNo: "RVO261127004", vendor: "대전 지프" });
+ rec.items = SAMPLE_RAW_ITEMS.map(function (x) { return newItem(x); });
+ rec.logs = ["샘플 로드: 05노7580 견적서 품목 " + rec.items.length + "건"];
+ return rec;
 }
 function loadApp() {
-  try {
-    var raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      var p = JSON.parse(raw);
-      if (p && p.cars && Object.keys(p.cars).length) {
-        p.customDict = p.customDict || {}; p.sheetUrl = p.sheetUrl || ""; p.token = p.token || "";
-        if (!p.cars[p.activeCarNo]) p.activeCarNo = Object.keys(p.cars)[0];
-        return p;
-      }
-    }
-  } catch (e) {}
-  var a = { activeCarNo: "05노7580", sheetUrl: "https://script.google.com/macros/s/AKfycbzDUHu6FzqRJFm4ONOM1FT9LFedBgCYDU7CBmuaKgzlYqhomQqtHzQ0QBrpbIij2uue/exec", token: "", autoSync: false, vatMode: "supply", customDict: {}, cars: {} };
-  a.cars["05노7580"] = buildSampleRecord();
-  return a;
+ try {
+ var raw = localStorage.getItem(STORAGE_KEY);
+ if (raw) {
+ var p = JSON.parse(raw);
+ if (p && p.cars && Object.keys(p.cars).length) {
+ p.customDict = p.customDict || {}; p.sheetUrl = p.sheetUrl || ""; p.token = p.token || "";
+ if (!p.cars[p.activeCarNo]) p.activeCarNo = Object.keys(p.cars)[0];
+ return p;
+ }
+ }
+ } catch (e) {}
+ var a = { activeCarNo: "05노7580", sheetUrl: "https://script.google.com/macros/s/AKfycbzDUHu6FzqRJFm4ONOM1FT9LFedBgCYDU7CBmuaKgzlYqhomQqtHzQ0QBrpbIij2uue/exec", token: "", autoSync: false, vatMode: "supply", customDict: {}, cars: {} };
+ a.cars["05노7580"] = buildSampleRecord();
+ return a;
 }
 var app = loadApp();
 function rec() { return app.cars[app.activeCarNo]; }
 function $(id) { return document.getElementById(id); }
 function persist() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(app)); return true; }
-  catch (e) { setStatus("브라우저 저장 공간이 부족합니다. 내보내기로 백업하세요.", "err"); return false; }
+ try { localStorage.setItem(STORAGE_KEY, JSON.stringify(app)); return true; }
+ catch (e) { setStatus("브라우저 저장 공간이 부족합니다. 내보내기로 백업하세요.", "err"); return false; }
 }
 function addLog(msg, carNo) {
-  var r = carNo ? app.cars[carNo] : rec();
-  var t = new Date().toLocaleTimeString("ko-KR", { hour12: false });
-  r.logs.unshift("[" + t + "] " + msg);
-  if (r.logs.length > 200) r.logs.pop();
+ var r = carNo ? app.cars[carNo] : rec();
+ var t = new Date().toLocaleTimeString("ko-KR", { hour12: false });
+ r.logs.unshift("[" + t + "] " + msg);
+ if (r.logs.length > 200) r.logs.pop();
 }
 function escapeHtml(s) {
-  return String(s === null || s === undefined ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+ return String(s === null || s === undefined ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 function fmt(n) { return Math.round(n).toLocaleString("ko-KR") + "원"; }
 function fmtBytes(b) { b = Number(b) || 0; if (b < 1024) return b + "B"; if (b < 1048576) return (b / 1024).toFixed(1) + "KB"; return (b / 1048576).toFixed(2) + "MB"; }
 function fileExt(name) { var i = String(name || "").lastIndexOf("."); return i < 0 ? "FILE" : String(name).slice(i + 1).toUpperCase().slice(0, 6); }
 function detectKind(file) {
-  var n = String(file.name || "").toLowerCase(), m = String(file.type || "").toLowerCase();
-  if (m.indexOf("image/") === 0) return "image";
-  if (m === "application/pdf" || n.slice(-4) === ".pdf") return "pdf";
-  return "other";
+ var n = String(file.name || "").toLowerCase(), m = String(file.type || "").toLowerCase();
+ if (m.indexOf("image/") === 0) return "image";
+ if (m === "application/pdf" || n.slice(-4) === ".pdf") return "pdf";
+ return "other";
 }
 function mult() { return $("vatMode").value === "vat" ? 1.1 : 1; }
 function findItem(id) { var it = rec().items; for (var i = 0; i < it.length; i++) if (it[i].id === id) return it[i]; return null; }
-
 /* ---------- 파일 저장소 (IndexedDB, 실패 시 메모리) ---------- */
 var memFiles = {}, urlCache = {};
 function openDb() {
-  return new Promise(function (res, rej) {
-    if (!window.indexedDB) { rej(new Error("no idb")); return; }
-    var r = indexedDB.open(DB_NAME, 1);
-    r.onupgradeneeded = function () { r.result.createObjectStore("files", { keyPath: "id" }); };
-    r.onsuccess = function () { res(r.result); };
-    r.onerror = function () { rej(r.error); };
-  });
+ return new Promise(function (res, rej) {
+ if (!window.indexedDB) { rej(new Error("no idb")); return; }
+ var r = indexedDB.open(DB_NAME, 1);
+ r.onupgradeneeded = function () { r.result.createObjectStore("files", { keyPath: "id" }); };
+ r.onsuccess = function () { res(r.result); };
+ r.onerror = function () { rej(r.error); };
+ });
 }
 function idbPut(id, blob) {
-  memFiles[id] = blob;
-  return openDb().then(function (db) { return new Promise(function (res, rej) {
-    var tx = db.transaction("files", "readwrite"); tx.objectStore("files").put({ id: id, blob: blob });
-    tx.oncomplete = res; tx.onerror = function () { rej(tx.error); }; }); }).catch(function () {});
+ memFiles[id] = blob;
+ return openDb().then(function (db) { return new Promise(function (res, rej) {
+ var tx = db.transaction("files", "readwrite"); tx.objectStore("files").put({ id: id, blob: blob });
+ tx.oncomplete = res; tx.onerror = function () { rej(tx.error); }; }); }).catch(function () {});
 }
 function idbGet(id) {
-  if (memFiles[id]) return Promise.resolve(memFiles[id]);
-  return openDb().then(function (db) { return new Promise(function (res, rej) {
-    var rq = db.transaction("files").objectStore("files").get(id);
-    rq.onsuccess = function () { res(rq.result ? rq.result.blob : null); }; rq.onerror = function () { rej(rq.error); }; }); }).catch(function () { return null; });
+ if (memFiles[id]) return Promise.resolve(memFiles[id]);
+ return openDb().then(function (db) { return new Promise(function (res, rej) {
+ var rq = db.transaction("files").objectStore("files").get(id);
+ rq.onsuccess = function () { res(rq.result ? rq.result.blob : null); }; rq.onerror = function () { rej(rq.error); }; }); }).catch(function () { return null; });
 }
 function idbDel(id) {
-  delete memFiles[id];
-  if (urlCache[id]) { URL.revokeObjectURL(urlCache[id]); delete urlCache[id]; }
-  return openDb().then(function (db) { return new Promise(function (res) {
-    var tx = db.transaction("files", "readwrite"); tx.objectStore("files").delete(id); tx.oncomplete = res; tx.onerror = res; }); }).catch(function () {});
+ delete memFiles[id];
+ if (urlCache[id]) { URL.revokeObjectURL(urlCache[id]); delete urlCache[id]; }
+ return openDb().then(function (db) { return new Promise(function (res) {
+ var tx = db.transaction("files", "readwrite"); tx.objectStore("files").delete(id); tx.oncomplete = res; tx.onerror = res; }); }).catch(function () {});
 }
 function blobUrl(id) {
-  if (urlCache[id]) return Promise.resolve(urlCache[id]);
-  return idbGet(id).then(function (b) { if (!b) return ""; urlCache[id] = URL.createObjectURL(b); return urlCache[id]; });
+ if (urlCache[id]) return Promise.resolve(urlCache[id]);
+ return idbGet(id).then(function (b) { if (!b) return ""; urlCache[id] = URL.createObjectURL(b); return urlCache[id]; });
 }
-
 /* ---------- 구글 시트 연동 ---------- */
 var syncTimers = {};
 function setStatus(msg, kind) { var el = $("syncStatus"); el.textContent = "동기화 상태: " + msg; el.className = "status" + (kind ? " " + kind : ""); }
 function sheetConfigOk(silent) {
-  var url = (app.sheetUrl || "").trim();
-  if (url.indexOf(ALLOWED_URL_PREFIX) !== 0) { if (!silent) alert("Apps Script 웹앱 URL(https://script.google.com/...)을 입력하세요."); return false; }
-  if (!app.token) { if (!silent) alert("API 토큰을 입력하세요. (Apps Script에서 setupToken 실행 후 로그 확인)"); return false; }
-  return true;
+ var url = (app.sheetUrl || "").trim();
+ if (url.indexOf(ALLOWED_URL_PREFIX) !== 0) { if (!silent) alert("Apps Script 웹앱 URL(https://script.google.com/...)을 입력하세요."); return false; }
+ if (!app.token) { if (!silent) alert("API 토큰을 입력하세요. (Apps Script에서 setupToken 실행 후 로그 확인)"); return false; }
+ return true;
 }
 function buildPayload(carNo) {
-  var r = app.cars[carNo];
-  return JSON.stringify({
-    token: app.token, meta: r.meta, oldCarNo: r.pendingOldCarNo || "", allowEmpty: !!r.allowEmptyOnce, logEntry: r.logs[0] || "",
-    items: r.items.map(function (it) { return { code: it.code, koName: it.koName, rawName: it.rawName, price: it.price,
-      quoteQty: it.quoteQty, inQty: it.inQty, outQty: it.outQty, fileName: it.fileName }; })
-  });
+ var r = app.cars[carNo];
+ return JSON.stringify({
+ token: app.token, meta: r.meta, oldCarNo: r.pendingOldCarNo || "", allowEmpty: !!r.allowEmptyOnce, logEntry: r.logs[0] || "",
+ items: r.items.map(function (it) { return { code: it.code, koName: it.koName, rawName: it.rawName, price: it.price,
+ quoteQty: it.quoteQty, inQty: it.inQty, outQty: it.outQty, fileName: it.fileName }; })
+ });
 }
 function pushToSheet(carNo, silent) {
-  if (!sheetConfigOk(silent)) return Promise.resolve(false);
-  var r = app.cars[carNo]; if (!r) return Promise.resolve(false);
-  setStatus("저장 중...", "");
-  var url = app.sheetUrl.trim(), body = buildPayload(carNo);
-  return fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body, redirect: "follow" })
-    .then(function (res) { return res.json(); })
-    .then(function (data) {
-      if (data && data.ok) {
-        r.pendingOldCarNo = ""; r.allowEmptyOnce = false;
-        setStatus(carNo + " 저장 완료 (" + data.count + "개 품목, " + (data.savedAt || "") + ")", "ok");
-        addLog("시트 저장 완료 (" + data.count + "개 품목)", carNo); persist(); renderLogs();
-        if (!silent) alert("구글 시트에 저장되었습니다. (" + data.count + "개 품목)");
-        return true;
-      }
-      var msg = (data && data.error) || "알 수 없는 오류";
-      setStatus("저장 실패: " + msg, "err");
-      if (!silent) alert("시트 저장 실패: " + msg);
-      return false;
-    })
-    .catch(function () {
-      // 응답을 읽을 수 없는 경우(CORS 등): 서버는 차량 단위 교체라 재전송해도 중복되지 않음
-      return fetch(url, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body })
-        .then(function () {
-          setStatus("전송함 (응답 확인 불가 - 시트에서 확인 필요)", "unk");
-          if (!silent) alert("전송은 했지만 결과를 확인할 수 없습니다. 구글 시트의 PARTS_LEDGER를 확인하세요.");
-          return false;
-        }, function () { setStatus("네트워크 오류", "err"); if (!silent) alert("네트워크 오류로 저장하지 못했습니다."); return false; });
-    });
+ if (!sheetConfigOk(silent)) return Promise.resolve(false);
+ var r = app.cars[carNo]; if (!r) return Promise.resolve(false);
+ setStatus("저장 중...", "");
+ var url = app.sheetUrl.trim(), body = buildPayload(carNo);
+ return fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body, redirect: "follow" })
+ .then(function (res) { return res.json(); })
+ .then(function (data) {
+ if (data && data.ok) {
+ r.pendingOldCarNo = ""; r.allowEmptyOnce = false;
+ setStatus(carNo + " 저장 완료 (" + data.count + "개 품목, " + (data.savedAt || "") + ")", "ok");
+ addLog("시트 저장 완료 (" + data.count + "개 품목)", carNo); persist(); renderLogs();
+ if (!silent) alert("구글 시트에 저장되었습니다. (" + data.count + "개 품목)");
+ return true;
+ }
+ var msg = (data && data.error) || "알 수 없는 오류";
+ setStatus("저장 실패: " + msg, "err");
+ if (!silent) alert("시트 저장 실패: " + msg);
+ return false;
+ })
+ .catch(function () {
+ // 응답을 읽을 수 없는 경우(CORS 등): 서버는 차량 단위 교체라 재전송해도 중복되지 않음
+ return fetch(url, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body })
+ .then(function () {
+ setStatus("전송함 (응답 확인 불가 - 시트에서 확인 필요)", "unk");
+ if (!silent) alert("전송은 했지만 결과를 확인할 수 없습니다. 구글 시트의 PARTS_LEDGER를 확인하세요.");
+ return false;
+ }, function () { setStatus("네트워크 오류", "err"); if (!silent) alert("네트워크 오류로 저장하지 못했습니다."); return false; });
+ });
 }
 function scheduleAutoSync(carNo) {
-  if (!app.autoSync || !sheetConfigOk(true)) return;
-  if (syncTimers[carNo]) clearTimeout(syncTimers[carNo]);
-  syncTimers[carNo] = setTimeout(function () { delete syncTimers[carNo]; if (app.cars[carNo]) pushToSheet(carNo, true); }, 800);
+ if (!app.autoSync || !sheetConfigOk(true)) return;
+ if (syncTimers[carNo]) clearTimeout(syncTimers[carNo]);
+ syncTimers[carNo] = setTimeout(function () { delete syncTimers[carNo]; if (app.cars[carNo]) pushToSheet(carNo, true); }, 800);
 }
 function changed(carNo) { persist(); scheduleAutoSync(carNo || app.activeCarNo); }
-
 function pullFromSheet() {
-  if (!sheetConfigOk(false)) return;
-  var carNo = app.activeCarNo, r = rec();
-  setStatus("불러오는 중...", "");
-  fetch(app.sheetUrl.trim() + "?token=" + encodeURIComponent(app.token) + "&carNo=" + encodeURIComponent(carNo))
-    .then(function (res) { return res.json(); })
-    .then(function (data) {
-      if (!data || !data.ok) { setStatus("불러오기 실패: " + ((data && data.error) || ""), "err"); alert("불러오기 실패: " + ((data && data.error) || "")); return; }
-      if (!data.items || !data.items.length) { setStatus("시트에 해당 차량 없음", "unk"); alert("시트에서 차량(" + carNo + ")의 품목을 찾지 못했습니다."); return; }
-      if (!confirm("시트의 " + data.items.length + "개 품목으로 현재 목록(" + r.items.length + "개)을 교체합니다.\n입출고 수량은 시트 값으로 대체됩니다. 계속할까요?")) { setStatus("불러오기 취소", ""); return; }
-      var oldByCode = {}; r.items.forEach(function (it) { oldByCode[it.code] = it; });
-      r.items = data.items.map(function (row) {
-        var old = oldByCode[row.code] || {};
-        return newItem({ code: row.code, rawName: row.rawName || row.koName, koName: row.koName, price: row.price, quoteQty: row.quoteQty,
-          inQty: row.inQty, outQty: row.outQty, fileId: old.fileId, fileName: row.fileName || old.fileName, fileKind: old.fileKind });
-      });
-      if (data.meta) { ["carModel", "quoteNo", "vendor"].forEach(function (k) { if (data.meta[k]) r.meta[k] = data.meta[k]; }); }
-      addLog("구글 시트에서 " + r.items.length + "개 품목 불러오기 완료");
-      persist(); syncInputs(); render(); setStatus(carNo + " 불러오기 완료", "ok");
-    })
-    .catch(function () { setStatus("불러오기 실패 (URL/배포 권한 확인)", "err"); alert("불러오기에 실패했습니다. 웹앱 URL과 배포 권한(모든 사용자)을 확인하세요."); });
+ if (!sheetConfigOk(false)) return;
+ var carNo = app.activeCarNo, r = rec();
+ setStatus("불러오는 중...", "");
+ fetch(app.sheetUrl.trim() + "?token=" + encodeURIComponent(app.token) + "&carNo=" + encodeURIComponent(carNo))
+ .then(function (res) { return res.json(); })
+ .then(function (data) {
+ if (!data || !data.ok) { setStatus("불러오기 실패: " + ((data && data.error) || ""), "err"); alert("불러오기 실패: " + ((data && data.error) || "")); return; }
+ if (!data.items || !data.items.length) { setStatus("시트에 해당 차량 없음", "unk"); alert("시트에서 차량(" + carNo + ")의 품목을 찾지 못했습니다."); return; }
+ if (!confirm("시트의 " + data.items.length + "개 품목으로 현재 목록(" + r.items.length + "개)을 교체합니다.\n입출고 수량은 시트 값으로 대체됩니다. 계속할까요?")) { setStatus("불러오기 취소", ""); return; }
+ var oldByCode = {}; r.items.forEach(function (it) { oldByCode[it.code] = it; });
+ r.items = data.items.map(function (row) {
+ var old = oldByCode[row.code] || {};
+ return newItem({ code: row.code, rawName: row.rawName || row.koName, koName: row.koName, price: row.price, quoteQty: row.quoteQty,
+ inQty: row.inQty, outQty: row.outQty, fileId: old.fileId, fileName: row.fileName || old.fileName, fileKind: old.fileKind });
+ });
+ if (data.meta) { ["carModel", "quoteNo", "vendor"].forEach(function (k) { if (data.meta[k]) r.meta[k] = data.meta[k]; }); }
+ addLog("구글 시트에서 " + r.items.length + "개 품목 불러오기 완료");
+ persist(); syncInputs(); render(); setStatus(carNo + " 불러오기 완료", "ok");
+ })
+ .catch(function () { setStatus("불러오기 실패 (URL/배포 권한 확인)", "err"); alert("불러오기에 실패했습니다. 웹앱 URL과 배포 권한(모든 사용자)을 확인하세요."); });
 }
 function copyExcelLink() {
-  if (!sheetConfigOk(false)) return;
-  var link = app.sheetUrl.trim() + "?format=csv&token=" + encodeURIComponent(app.token);
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(link).then(function () { alert("엑셀용 CSV 링크를 복사했습니다.\n(링크에 토큰이 포함되어 있으니 외부에 공유하지 마세요.)"); },
-      function () { window.prompt("아래 링크를 복사하세요 (토큰 포함, 외부 공유 금지)", link); });
-  } else { window.prompt("아래 링크를 복사하세요 (토큰 포함, 외부 공유 금지)", link); }
+ if (!sheetConfigOk(false)) return;
+ var link = app.sheetUrl.trim() + "?format=csv&token=" + encodeURIComponent(app.token);
+ if (navigator.clipboard && navigator.clipboard.writeText) {
+ navigator.clipboard.writeText(link).then(function () { alert("엑셀용 CSV 링크를 복사했습니다.\n(링크에 토큰이 포함되어 있으니 외부에 공유하지 마세요.)"); },
+ function () { window.prompt("아래 링크를 복사하세요 (토큰 포함, 외부 공유 금지)", link); });
+ } else { window.prompt("아래 링크를 복사하세요 (토큰 포함, 외부 공유 금지)", link); }
 }
-
 /* ---------- 입력/차량 ---------- */
 function syncVendorSelect() {
-  var v = $("vendor").value.trim();
-  $("vendorSelect").value = (v === "청주 BYD" || v === "대전 BYD" || v === "대전 지프") ? v : "";
+ var v = $("vendor").value.trim();
+ $("vendorSelect").value = (v === "청주 BYD" || v === "대전 BYD" || v === "대전 지프") ? v : "";
 }
 function syncInputs() {
-  var r = rec();
-  $("carNo").value = r.meta.carNo || app.activeCarNo; $("carModel").value = r.meta.carModel || "";
-  $("quoteNo").value = r.meta.quoteNo || ""; $("vendor").value = r.meta.vendor || "";
-  $("sheetWebAppUrl").value = app.sheetUrl || ""; $("sheetToken").value = app.token || "";
-  $("autoSync").checked = !!app.autoSync; $("vatMode").value = app.vatMode || "supply";
-  syncVendorSelect();
-  var html = "", keys = Object.keys(app.cars);
-  for (var i = 0; i < keys.length; i++) html += '<option value="' + escapeHtml(keys[i]) + '"' + (keys[i] === app.activeCarNo ? " selected" : "") + ">" + escapeHtml(keys[i]) + "</option>";
-  $("savedCarSelect").innerHTML = html;
+ var r = rec();
+ $("carNo").value = r.meta.carNo || app.activeCarNo; $("carModel").value = r.meta.carModel || "";
+ $("quoteNo").value = r.meta.quoteNo || ""; $("vendor").value = r.meta.vendor || "";
+ $("sheetWebAppUrl").value = app.sheetUrl || ""; $("sheetToken").value = app.token || "";
+ $("autoSync").checked = !!app.autoSync; $("vatMode").value = app.vatMode || "supply";
+ syncVendorSelect();
+ var html = "", keys = Object.keys(app.cars);
+ for (var i = 0; i < keys.length; i++) html += '<option value="' + escapeHtml(keys[i]) + '"' + (keys[i] === app.activeCarNo ? " selected" : "") + ">" + escapeHtml(keys[i]) + "</option>";
+ $("savedCarSelect").innerHTML = html;
 }
 function onMetaChange() {
-  var r = rec();
-  r.meta.carModel = $("carModel").value.trim(); r.meta.quoteNo = $("quoteNo").value.trim(); r.meta.vendor = $("vendor").value.trim();
-  syncVendorSelect(); changed();
+ var r = rec();
+ r.meta.carModel = $("carModel").value.trim(); r.meta.quoteNo = $("quoteNo").value.trim(); r.meta.vendor = $("vendor").value.trim();
+ syncVendorSelect(); changed();
 }
 function onCarNoChange() {
-  var next = $("carNo").value.trim(), prev = app.activeCarNo;
-  if (!next || next === prev) { syncInputs(); return; }
-  if (app.cars[next]) { alert("이미 등록된 차량번호입니다. '저장된 차량 전환'에서 선택하세요."); syncInputs(); return; }
-  var r = app.cars[prev]; delete app.cars[prev];
-  r.meta.carNo = next; r.pendingOldCarNo = r.pendingOldCarNo || prev; app.cars[next] = r; app.activeCarNo = next;
-  addLog("차량번호 변경: " + prev + " -> " + next); syncInputs(); render(); changed(next);
+ var next = $("carNo").value.trim(), prev = app.activeCarNo;
+ if (!next || next === prev) { syncInputs(); return; }
+ if (app.cars[next]) { alert("이미 등록된 차량번호입니다. '저장된 차량 전환'에서 선택하세요."); syncInputs(); return; }
+ var r = app.cars[prev]; delete app.cars[prev];
+ r.meta.carNo = next; r.pendingOldCarNo = r.pendingOldCarNo || prev; app.cars[next] = r; app.activeCarNo = next;
+ addLog("차량번호 변경: " + prev + " -> " + next); syncInputs(); render(); changed(next);
 }
 function switchToCar(carNo, createIfMissing) {
-  if (!carNo) return;
-  if (!app.cars[carNo]) { if (!createIfMissing) return; app.cars[carNo] = newCarRecord(carNo); }
-  app.activeCarNo = carNo; persist(); syncInputs(); render();
+ if (!carNo) return;
+ if (!app.cars[carNo]) { if (!createIfMissing) return; app.cars[carNo] = newCarRecord(carNo); }
+ app.activeCarNo = carNo; persist(); syncInputs(); render();
 }
-
 /* ---------- 입출고 ---------- */
 function handleIn(id) {
-  var it = findItem(id); if (!it) return;
-  var input = prompt("[입고 처리] " + it.koName + " (" + it.code + ")\n입고 수량 (현재고: " + (it.inQty - it.outQty) + ")", "1");
-  if (input === null) return;
-  var q = parseNum(input);
-  if (!isFinite(q) || q <= 0) { alert("올바른 양수 수량을 입력하세요."); return; }
-  if (it.inQty + q > it.quoteQty && !confirm("누적 입고(" + (it.inQty + q) + ")가 견적수량(" + it.quoteQty + ")을 초과합니다. 계속할까요?")) return;
-  it.inQty += q; addLog("입고 +" + q + "개 | " + it.koName + " [" + it.code + "] (" + fmt(it.price * q) + ")");
-  changed(); render();
+ var it = findItem(id); if (!it) return;
+ var input = prompt("[입고 처리] " + it.koName + " (" + it.code + ")\n입고 수량 (현재고: " + (it.inQty - it.outQty) + ")", "1");
+ if (input === null) return;
+ var q = parseNum(input);
+ if (!isFinite(q) || q <= 0) { alert("올바른 양수 수량을 입력하세요."); return; }
+ if (it.inQty + q > it.quoteQty && !confirm("누적 입고(" + (it.inQty + q) + ")가 견적수량(" + it.quoteQty + ")을 초과합니다. 계속할까요?")) return;
+ it.inQty += q; addLog("입고 +" + q + "개 | " + it.koName + " [" + it.code + "] (" + fmt(it.price * q) + ")");
+ changed(); render();
 }
 function handleOut(id) {
-  var it = findItem(id); if (!it) return;
-  var stock = it.inQty - it.outQty;
-  var input = prompt("[출고 처리] " + it.koName + " (" + it.code + ")\n출고 수량 (현재고: " + stock + ")", "1");
-  if (input === null) return;
-  var q = parseNum(input);
-  if (!isFinite(q) || q <= 0) { alert("올바른 양수 수량을 입력하세요."); return; }
-  if (q > stock) { alert("재고가 부족합니다. 현재고: " + stock + "개"); return; }
-  it.outQty += q; addLog("출고 -" + q + "개 | " + it.koName + " [" + it.code + "] (" + fmt(it.price * q) + ")");
-  changed(); render();
+ var it = findItem(id); if (!it) return;
+ var stock = it.inQty - it.outQty;
+ var input = prompt("[출고 처리] " + it.koName + " (" + it.code + ")\n출고 수량 (현재고: " + stock + ")", "1");
+ if (input === null) return;
+ var q = parseNum(input);
+ if (!isFinite(q) || q <= 0) { alert("올바른 양수 수량을 입력하세요."); return; }
+ if (q > stock) { alert("재고가 부족합니다. 현재고: " + stock + "개"); return; }
+ it.outQty += q; addLog("출고 -" + q + "개 | " + it.koName + " [" + it.code + "] (" + fmt(it.price * q) + ")");
+ changed(); render();
 }
 function editKoName(id) {
-  var it = findItem(id); if (!it) return;
-  var next = prompt("[한글 부품명 수정]\n원문: " + it.rawName + "\n한글 명칭:", it.koName);
-  if (next === null || !next.trim()) return;
-  it.koName = next.trim(); app.customDict[String(it.rawName).toUpperCase()] = it.koName;
-  addLog('한글명 수정: ' + it.rawName + ' -> "' + it.koName + '"'); changed(); render();
+ var it = findItem(id); if (!it) return;
+ var next = prompt("[한글 부품명 수정]\n원문: " + it.rawName + "\n한글 명칭:", it.koName);
+ if (next === null || !next.trim()) return;
+ it.koName = next.trim(); app.customDict[String(it.rawName).toUpperCase()] = it.koName;
+ addLog('한글명 수정: ' + it.rawName + ' -> "' + it.koName + '"'); changed(); render();
 }
 function retranslateAll() {
-  rec().items.forEach(function (it) { it.koName = toKoreanPartName(it.rawName, app.customDict); });
-  addLog("전체 품목 한글명 재변환 완료"); changed(); render();
+ rec().items.forEach(function (it) { it.koName = toKoreanPartName(it.rawName, app.customDict); });
+ addLog("전체 품목 한글명 재변환 완료"); changed(); render();
 }
 function bulkDeleteParts() {
-  var r = rec(), n = r.items.length;
-  if (!n) { alert("삭제할 부품 항목이 없습니다."); return; }
-  var extra = app.autoSync ? "\n(자동 저장이 켜져 있어 구글 시트의 이 차량 데이터도 비워집니다.)" : "";
-  if (!confirm("차량(" + r.meta.carNo + ")의 부품 " + n + "건을 일괄 삭제하시겠습니까?" + extra)) return;
-  r.items = []; r.allowEmptyOnce = true; addLog("부품 일괄 삭제 (" + n + "개 품목)"); changed(); render();
+ var r = rec(), n = r.items.length;
+ if (!n) { alert("삭제할 부품 항목이 없습니다."); return; }
+ var extra = app.autoSync ? "\n(자동 저장이 켜져 있어 구글 시트의 이 차량 데이터도 비워집니다.)" : "";
+ if (!confirm("차량(" + r.meta.carNo + ")의 부품 " + n + "건을 일괄 삭제하시겠습니까?" + extra)) return;
+ r.items = []; r.allowEmptyOnce = true; addLog("부품 일괄 삭제 (" + n + "개 품목)"); changed(); render();
 }
 function resetSample() {
-  if (!confirm("05노7580 샘플로 복원합니다. 이 차량의 현재 데이터(입출고 포함)가 샘플로 대체됩니다. 계속할까요?")) return;
-  var old = app.cars["05노7580"]; var s = buildSampleRecord();
-  if (old) { s.pendingOldCarNo = ""; }
-  app.cars["05노7580"] = s; app.activeCarNo = "05노7580"; syncInputs(); persist(); render();
+ if (!confirm("05노7580 샘플로 복원합니다. 이 차량의 현재 데이터(입출고 포함)가 샘플로 대체됩니다. 계속할까요?")) return;
+ var old = app.cars["05노7580"]; var s = buildSampleRecord();
+ if (old) { s.pendingOldCarNo = ""; }
+ app.cars["05노7580"] = s; app.activeCarNo = "05노7580"; syncInputs(); persist(); render();
 }
-
 /* ---------- 병합/일괄 등록 ---------- */
 function mergeItems(r, list, fileRef) {
-  var byCode = {}; r.items.forEach(function (it) { byCode[it.code] = it; });
-  var added = 0, updated = 0;
-  list.forEach(function (x) {
-    var ex = byCode[x.code];
-    if (ex) {
-      ex.price = x.price; ex.quoteQty = x.quoteQty; ex.rawName = x.rawName;
-      if (!ex.koName) ex.koName = toKoreanPartName(x.rawName, app.customDict);
-      if (fileRef) { ex.fileId = fileRef.id; ex.fileName = fileRef.name; ex.fileKind = fileRef.kind; }
-      updated++;
-    } else {
-      var it = newItem({ code: x.code, rawName: x.rawName, price: x.price, quoteQty: x.quoteQty,
-        fileId: fileRef ? fileRef.id : "", fileName: fileRef ? fileRef.name : "", fileKind: fileRef ? fileRef.kind : "" });
-      r.items.push(it); byCode[x.code] = it; added++;
-    }
-  });
-  return { added: added, updated: updated };
+ var byCode = {}; r.items.forEach(function (it) { byCode[it.code] = it; });
+ var added = 0, updated = 0;
+ list.forEach(function (x) {
+ var ex = byCode[x.code];
+ if (ex) {
+ ex.price = x.price; ex.quoteQty = x.quoteQty; ex.rawName = x.rawName;
+ if (!ex.koName) ex.koName = toKoreanPartName(x.rawName, app.customDict);
+ if (fileRef) { ex.fileId = fileRef.id; ex.fileName = fileRef.name; ex.fileKind = fileRef.kind; }
+ updated++;
+ } else {
+ var it = newItem({ code: x.code, rawName: x.rawName, price: x.price, quoteQty: x.quoteQty,
+ fileId: fileRef ? fileRef.id : "", fileName: fileRef ? fileRef.name : "", fileKind: fileRef ? fileRef.kind : "" });
+ r.items.push(it); byCode[x.code] = it; added++;
+ }
+ });
+ return { added: added, updated: updated };
 }
 function parseQuoteText(append) {
-  var text = $("rawQuoteInput").value.trim();
-  if (!text) { alert("붙여넣을 견적 항목을 입력하세요."); return; }
-  var parsed = parseBulkText(text, app.customDict);
-  if (!parsed.length) { alert("형식을 인식하지 못했습니다. (부품명, 품번, 수량, 단가 순)"); return; }
-  var r = rec();
-  if (!append && r.items.length && !confirm("기존 " + r.items.length + "개 품목을 지우고 " + parsed.length + "개로 교체합니다. 계속할까요?")) return;
-  if (append) { var res = mergeItems(r, parsed, null); addLog("일괄 등록 " + parsed.length + "건 (추가 " + res.added + " / 갱신 " + res.updated + ")"); }
-  else { r.items = parsed.map(function (x) { return newItem(x); }); addLog("일괄 등록 " + parsed.length + "건 (교체)"); }
-  changed(); render();
+ var text = $("rawQuoteInput").value.trim();
+ if (!text) { alert("붙여넣을 견적 항목을 입력하세요."); return; }
+ var parsed = parseBulkText(text, app.customDict);
+ if (!parsed.length) { alert("형식을 인식하지 못했습니다. (부품명, 품번, 수량, 단가 순)"); return; }
+ var r = rec();
+ if (!append && r.items.length && !confirm("기존 " + r.items.length + "개 품목을 지우고 " + parsed.length + "개로 교체합니다. 계속할까요?")) return;
+ if (append) { var res = mergeItems(r, parsed, null); addLog("일괄 등록 " + parsed.length + "건 (추가 " + res.added + " / 갱신 " + res.updated + ")"); }
+ else { r.items = parsed.map(function (x) { return newItem(x); }); addLog("일괄 등록 " + parsed.length + "건 (교체)"); }
+ changed(); render();
 }
-
 /* ---------- 파일 첨부 / PDF ---------- */
 function itemsToRows(items) {
-  var arr = [];
-  items.forEach(function (i) {
-    var str = String(i.str || "");
-    if (!str.length || !i.transform) return;
-    arr.push({ s: str, x: i.transform[4], y: i.transform[5], w: i.width || 0, h: Math.abs(i.transform[3]) || 10 });
-  });
-  arr.sort(function (a, b) { return b.y - a.y; });
-  var rows = [], cur = null;
-  arr.forEach(function (it) {
-    if (!cur || Math.abs(cur.y - it.y) > 2.5) { cur = { y: it.y, list: [] }; rows.push(cur); }
-    cur.list.push(it);
-  });
-  return rows.map(function (r) {
-    r.list.sort(function (a, b) { return a.x - b.x; });
-    var out = "", prev = null;
-    r.list.forEach(function (it) {
-      if (prev) {
-        var gap = it.x - (prev.x + prev.w);
-        var needSpace = gap > prev.h * 0.2 && !/\s$/.test(out) && !/^\s/.test(it.s);
-        if (needSpace) out += " ";
-      }
-      out += it.s; prev = it;
-    });
-    return out.replace(/\s+/g, " ").trim();
-  }).filter(Boolean);
+ var arr = [];
+ items.forEach(function (i) {
+ var str = String(i.str || "");
+ if (!str.length || !i.transform) return;
+ arr.push({ s: str, x: i.transform[4], y: i.transform[5], w: i.width || 0, h: Math.abs(i.transform[3]) || 10 });
+ });
+ arr.sort(function (a, b) { return b.y - a.y; });
+ var rows = [], cur = null;
+ arr.forEach(function (it) {
+ if (!cur || Math.abs(cur.y - it.y) > 2.5) { cur = { y: it.y, list: [] }; rows.push(cur); }
+ cur.list.push(it);
+ });
+ return rows.map(function (r) {
+ r.list.sort(function (a, b) { return a.x - b.x; });
+ var out = "", prev = null;
+ r.list.forEach(function (it) {
+ if (prev) {
+ var gap = it.x - (prev.x + prev.w);
+ var needSpace = gap > prev.h * 0.2 && !/\s$/.test(out) && !/^\s/.test(it.s);
+ if (needSpace) out += " ";
+ }
+ out += it.s; prev = it;
+ });
+ return out.replace(/\s+/g, " ").trim();
+ }).filter(Boolean);
 }
 function extractPdfLines(file) {
-  if (!window.pdfjsLib || !window.pdfjsLib.getDocument) return Promise.resolve(null);
-  return file.arrayBuffer().then(function (buf) {
-    return window.pdfjsLib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
-  }).then(function (pdf) {
-    var ps = [];
-    for (var p = 1; p <= pdf.numPages; p++) {
-      ps.push(pdf.getPage(p).then(function (page) { return page.getTextContent().then(function (tc) {
-        return { items: tc.items.map(function (i) { return String(i.str || "").trim(); }).filter(Boolean), rows: itemsToRows(tc.items) }; }); }));
-    }
-    return Promise.all(ps).then(function (pages) {
-      var items = [], rows = [];
-      pages.forEach(function (pg) { items = items.concat(pg.items); rows = rows.concat(pg.rows); });
-      return items.length ? { items: items, rows: rows } : null;
-    });
-  }).catch(function () { return null; });
+ if (!window.pdfjsLib || !window.pdfjsLib.getDocument) return Promise.resolve(null);
+ return file.arrayBuffer().then(function (buf) {
+ return window.pdfjsLib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+ }).then(function (pdf) {
+ var ps = [];
+ for (var p = 1; p <= pdf.numPages; p++) {
+ ps.push(pdf.getPage(p).then(function (page) { return page.getTextContent().then(function (tc) {
+ return { items: tc.items.map(function (i) { return String(i.str || "").trim(); }).filter(Boolean), rows: itemsToRows(tc.items) }; }); }));
+ }
+ return Promise.all(ps).then(function (pages) {
+ var items = [], rows = [];
+ pages.forEach(function (pg) { items = items.concat(pg.items); rows = rows.concat(pg.rows); });
+ return items.length ? { items: items, rows: rows } : null;
+ });
+ }).catch(function () { return null; });
 }
 function handleOneFile(file, targetItemId) {
-  var fnCar = (String(file.name).match(/\d{2,3}[가-힣]\d{4}/) || [""])[0];
-  var kind = detectKind(file);
-  var pdfPromise = (!targetItemId && kind === "pdf") ? extractPdfLines(file) : Promise.resolve(null);
-  return pdfPromise.then(function (lines) {
-    var parsed = lines ? parseQuoteFromTextLines(lines.items, fnCar, lines.rows) : null;
-    var detectedCar = (parsed && parsed.carNo) || fnCar;
-    if (!targetItemId && detectedCar && detectedCar !== app.activeCarNo) {
-      var exists = !!app.cars[detectedCar];
-      if (confirm("파일에서 차량번호 " + detectedCar + "를 인식했습니다.\n" + (exists ? "해당 차량으로 전환" : "새 차량으로 등록하고 전환") + "할까요?\n[취소] = 현재 차량(" + app.activeCarNo + ")에 그대로 첨부")) {
-        switchToCar(detectedCar, true);
-      }
-    }
-    var r = rec();
-    var fileRec = { id: uid(), name: file.name || "첨부파일", kind: kind, ext: fileExt(file.name), size: file.size, sizeText: fmtBytes(file.size),
-      carNo: app.activeCarNo, time: new Date().toLocaleString("ko-KR", { hour12: false }), partLabel: "" };
-    return idbPut(fileRec.id, file).then(function () {
-      if (targetItemId) {
-        var it = findItem(targetItemId);
-        if (it) { it.fileId = fileRec.id; it.fileName = fileRec.name; it.fileKind = kind; fileRec.partLabel = it.koName + " [" + it.code + "]";
-          addLog("파일 첨부 | " + it.koName + " -> " + fileRec.name + " (" + fileRec.sizeText + ")"); }
-      } else {
-        addLog("파일 첨부 | " + fileRec.name + " (" + fileRec.ext + ", " + fileRec.sizeText + ")");
-        if (parsed && parsed.items.length) {
-          var total = parsed.items.reduce(function (s, x) { return s + x.price * x.quoteQty; }, 0);
-          var chk = parsed.subtotal ? (parsed.subtotal === total ? " · 명세서 부품 소계와 일치" : " · 명세서 부품 소계 " + fmt(parsed.subtotal) + "와 다름, 확인 필요") : "";
-          var msg = "PDF에서 " + parsed.items.length + "개 품목을 인식했습니다. (견적 합계 " + fmt(total) + chk + ")\n\n" +
-            parsed.items.slice(0, 12).map(function (x) { return "- " + x.code + " | " + x.rawName + " | " + x.quoteQty + "개 | " + x.price.toLocaleString("ko-KR"); }).join("\n") +
-            (parsed.items.length > 12 ? "\n... 외 " + (parsed.items.length - 12) + "건" : "") +
-            "\n\n[확인] 현재 목록에 병합 (같은 품번은 단가·견적수량만 갱신, 입출고 수량 유지)\n[취소] 품목은 반영하지 않고 파일만 첨부";
-          if (confirm(msg)) {
-            var res = mergeItems(r, parsed.items, fileRec);
-            if (parsed.quoteNo) r.meta.quoteNo = parsed.quoteNo;
-            if (parsed.carModel && !r.meta.carModel) r.meta.carModel = parsed.carModel;
-            if (parsed.vendor && !r.meta.vendor) r.meta.vendor = parsed.vendor;
-            addLog("PDF 견적 반영: 추가 " + res.added + " / 갱신 " + res.updated + " (" + fileRec.name + ")");
-          }
-        } else if (kind === "pdf") {
-          addLog("PDF에서 품목을 인식하지 못해 파일만 첨부했습니다. (스캔본이면 일괄 등록 사용)");
-        }
-      }
-      r.files.unshift(fileRec);
-      while (r.files.length > 40) { var old = r.files.pop(); cleanupFile(r, old.id, true); }
-      syncInputs(); changed(); render();
-    });
-  });
+ var fnCar = (String(file.name).match(/\d{2,3}[가-힣]\d{4}/) || [""])[0];
+ var kind = detectKind(file);
+ var pdfPromise = (!targetItemId && kind === "pdf") ? extractPdfLines(file) : Promise.resolve(null);
+ return pdfPromise.then(function (lines) {
+ var parsed = lines ? parseQuoteFromTextLines(lines.items, fnCar, lines.rows) : null;
+ var detectedCar = (parsed && parsed.carNo) || fnCar;
+ if (!targetItemId && detectedCar && detectedCar !== app.activeCarNo) {
+ var exists = !!app.cars[detectedCar];
+ if (confirm("파일에서 차량번호 " + detectedCar + "를 인식했습니다.\n" + (exists ? "해당 차량으로 전환" : "새 차량으로 등록하고 전환") + "할까요?\n[취소] = 현재 차량(" + app.activeCarNo + ")에 그대로 첨부")) {
+ switchToCar(detectedCar, true);
+ }
+ }
+ var r = rec();
+ var fileRec = { id: uid(), name: file.name || "첨부파일", kind: kind, ext: fileExt(file.name), size: file.size, sizeText: fmtBytes(file.size),
+ carNo: app.activeCarNo, time: new Date().toLocaleString("ko-KR", { hour12: false }), partLabel: "" };
+ return idbPut(fileRec.id, file).then(function () {
+ if (targetItemId) {
+ var it = findItem(targetItemId);
+ if (it) { it.fileId = fileRec.id; it.fileName = fileRec.name; it.fileKind = kind; fileRec.partLabel = it.koName + " [" + it.code + "]";
+ addLog("파일 첨부 | " + it.koName + " -> " + fileRec.name + " (" + fileRec.sizeText + ")"); }
+ } else {
+ addLog("파일 첨부 | " + fileRec.name + " (" + fileRec.ext + ", " + fileRec.sizeText + ")");
+ if (parsed && parsed.items.length) {
+ var total = parsed.items.reduce(function (s, x) { return s + x.price * x.quoteQty; }, 0);
+ var chk = parsed.subtotal ? (parsed.subtotal === total ? " · 명세서 부품 소계와 일치" : " · 명세서 부품 소계 " + fmt(parsed.subtotal) + "와 다름, 확인 필요") : "";
+ var msg = "PDF에서 " + parsed.items.length + "개 품목을 인식했습니다. (견적 합계 " + fmt(total) + chk + ")\n\n" +
+ parsed.items.slice(0, 12).map(function (x) { return "- " + x.code + " | " + x.rawName + " | " + x.quoteQty + "개 | " + x.price.toLocaleString("ko-KR"); }).join("\n") +
+ (parsed.items.length > 12 ? "\n... 외 " + (parsed.items.length - 12) + "건" : "") +
+ "\n\n[확인] 현재 목록에 병합 (같은 품번은 단가·견적수량만 갱신, 입출고 수량 유지)\n[취소] 품목은 반영하지 않고 파일만 첨부";
+ if (confirm(msg)) {
+ var res = mergeItems(r, parsed.items, fileRec);
+ if (parsed.quoteNo) r.meta.quoteNo = parsed.quoteNo;
+ if (parsed.carModel && !r.meta.carModel) r.meta.carModel = parsed.carModel;
+ if (parsed.vendor && !r.meta.vendor) r.meta.vendor = parsed.vendor;
+ addLog("PDF 견적 반영: 추가 " + res.added + " / 갱신 " + res.updated + " (" + fileRec.name + ")");
+ }
+ } else if (kind === "pdf") {
+ addLog("PDF에서 품목을 인식하지 못해 파일만 첨부했습니다. (스캔본이면 일괄 등록 사용)");
+ }
+ }
+ r.files.unshift(fileRec);
+ while (r.files.length > 40) { var old = r.files.pop(); cleanupFile(r, old.id, true); }
+ syncInputs(); changed(); render();
+ });
+ });
 }
 function cleanupFile(r, fid, keepItems) {
-  idbDel(fid);
-  r.items.forEach(function (it) { if (it.fileId === fid) { it.fileId = ""; it.fileName = ""; it.fileKind = ""; } });
+ idbDel(fid);
+ r.items.forEach(function (it) { if (it.fileId === fid) { it.fileId = ""; it.fileName = ""; it.fileKind = ""; } });
 }
 function handleFiles(list, targetItemId) {
-  var files = Array.prototype.slice.call(list || []);
-  return files.reduce(function (p, f) { return p.then(function () { return handleOneFile(f, targetItemId); }); }, Promise.resolve());
+ var files = Array.prototype.slice.call(list || []);
+ return files.reduce(function (p, f) { return p.then(function () { return handleOneFile(f, targetItemId); }); }, Promise.resolve());
 }
 function removeFile(fid) {
-  var r = rec(), f = null;
-  r.files = r.files.filter(function (x) { if (x.id === fid) { f = x; return false; } return true; });
-  if (!f) return;
-  cleanupFile(r, fid);
-  addLog("첨부파일 삭제 (품목은 유지): " + f.name); changed(); render();
+ var r = rec(), f = null;
+ r.files = r.files.filter(function (x) { if (x.id === fid) { f = x; return false; } return true; });
+ if (!f) return;
+ cleanupFile(r, fid);
+ addLog("첨부파일 삭제 (품목은 유지): " + f.name); changed(); render();
 }
 function openFileModal(fid) {
-  var f = null; rec().files.forEach(function (x) { if (x.id === fid) f = x; });
-  if (!f) return;
-  blobUrl(fid).then(function (url) {
-    if (!url) { alert("저장된 파일을 찾을 수 없습니다. (브라우저 데이터가 삭제되었을 수 있습니다)"); return; }
-    $("modalTitle").textContent = f.name;
-    $("modalMeta").textContent = (f.carNo || "") + (f.partLabel ? " · " + f.partLabel : "") + " (" + f.sizeText + " · " + f.time + ")";
-    var dl = $("modalDownloadLink"); dl.href = url; dl.setAttribute("download", f.name);
-    var area = $("modalPreviewArea");
-    if (f.kind === "image") area.innerHTML = '<img src="' + url + '" alt="' + escapeHtml(f.name) + '" />';
-    else if (f.kind === "pdf") area.innerHTML = '<iframe src="' + url + '" title="PDF 미리보기"></iframe>';
-    else area.innerHTML = '<div style="padding:28px;text-align:center;background:#f8fafc;border-radius:8px;margin:10px 0"><strong>' + escapeHtml(f.name) + '</strong><div class="sub">형식: ' + escapeHtml(f.ext) + " · 크기: " + escapeHtml(f.sizeText) + "</div></div>";
-    $("fileModal").className = "modal-backdrop";
-  });
+ var f = null; rec().files.forEach(function (x) { if (x.id === fid) f = x; });
+ if (!f) return;
+ blobUrl(fid).then(function (url) {
+ if (!url) { alert("저장된 파일을 찾을 수 없습니다. (브라우저 데이터가 삭제되었을 수 있습니다)"); return; }
+ $("modalTitle").textContent = f.name;
+ $("modalMeta").textContent = (f.carNo || "") + (f.partLabel ? " · " + f.partLabel : "") + " (" + f.sizeText + " · " + f.time + ")";
+ var dl = $("modalDownloadLink"); dl.href = url; dl.setAttribute("download", f.name);
+ var area = $("modalPreviewArea");
+ if (f.kind === "image") area.innerHTML = '<img src="' + url + '" alt="' + escapeHtml(f.name) + '" />';
+ else if (f.kind === "pdf") area.innerHTML = '<iframe src="' + url + '" title="PDF 미리보기"></iframe>';
+ else area.innerHTML = '<div style="padding:28px;text-align:center;background:#f8fafc;border-radius:8px;margin:10px 0"><strong>' + escapeHtml(f.name) + '</strong><div class="sub">형식: ' + escapeHtml(f.ext) + " · 크기: " + escapeHtml(f.sizeText) + "</div></div>";
+ $("fileModal").className = "modal-backdrop";
+ });
 }
 function closeModal() { $("fileModal").className = "modal-backdrop hidden"; $("modalPreviewArea").innerHTML = ""; }
-
 /* ---------- 엑셀/CSV 불러오기 · 내보내기 ---------- */
 var DETAIL_HEADERS = ["차량번호","차종","견적번호","공급처","품번","한글부품명","원문부품명","단가","견적수량","입고수량","출고수량","현재고","입고금액","출고금액","첨부파일명"];
 function decodeText(buf) {
-  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); }
-  catch (e) { try { return new TextDecoder("euc-kr").decode(buf); } catch (e2) { return new TextDecoder("utf-8").decode(buf); } }
+ try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+ catch (e) { try { return new TextDecoder("euc-kr").decode(buf); } catch (e2) { return new TextDecoder("utf-8").decode(buf); } }
 }
 function sheetToGroups(aoa, groups, fallbackCarNo) {
-  if (!aoa || !aoa.length) return false;
-  var header = aoa[0].map(function (h) { return String(h).trim(); });
-  var idx = {}; header.forEach(function (h, i) { idx[h] = i; });
-  if (idx["품번"] !== undefined && idx["차량번호"] !== undefined) {              // 상세 시트 (헤더명 기준)
-    for (var r = 1; r < aoa.length; r++) {
-      var row = aoa[r], g = function (k) { return idx[k] === undefined ? "" : String(row[idx[k]] === undefined ? "" : row[idx[k]]).trim(); };
-      var code = g("품번"), carNo = g("차량번호") || fallbackCarNo;
-      if (!code || !carNo) continue;
-      var grp = groups[carNo] = groups[carNo] || { meta: { carNo: carNo, carModel: "", quoteNo: "", vendor: "" }, items: [] };
-      ["차종:carModel", "견적번호:quoteNo", "공급처:vendor"].forEach(function (p) { var kv = p.split(":"); if (!grp.meta[kv[1]] && g(kv[0])) grp.meta[kv[1]] = g(kv[0]); });
-      var raw = g("원문부품명") || g("한글부품명");
-      grp.items.push({ code: code.toUpperCase(), rawName: raw, koName: g("한글부품명"), price: safeNum(g("단가"), 0),
-        quoteQty: safeNum(g("견적수량"), 1), inQty: safeNum(g("입고수량"), 0), outQty: safeNum(g("출고수량"), 0), fileName: g("첨부파일명") });
-    }
-    return true;
-  }
-  if (idx["견적총액"] !== undefined || idx["품목수"] !== undefined) return false;   // 요약 시트는 건너뜀
-  var text = aoa.map(function (a) { return a.join("\t"); }).join("\n");          // 부품명, 품번, 수량, 단가
-  var parsed = parseBulkText(text, app.customDict);
-  if (!parsed.length) return false;
-  var grp2 = groups[fallbackCarNo] = groups[fallbackCarNo] || { meta: { carNo: fallbackCarNo }, items: [] };
-  parsed.forEach(function (x) { grp2.items.push({ code: x.code, rawName: x.rawName, koName: "", price: x.price, quoteQty: x.quoteQty, inQty: 0, outQty: 0, fileName: "" }); });
-  return true;
+ if (!aoa || !aoa.length) return false;
+ var header = aoa[0].map(function (h) { return String(h).trim(); });
+ var idx = {}; header.forEach(function (h, i) { idx[h] = i; });
+ if (idx["품번"] !== undefined && idx["차량번호"] !== undefined) {              // 상세 시트 (헤더명 기준)
+ for (var r = 1; r < aoa.length; r++) {
+ var row = aoa[r], g = function (k) { return idx[k] === undefined ? "" : String(row[idx[k]] === undefined ? "" : row[idx[k]]).trim(); };
+ var code = g("품번"), carNo = g("차량번호") || fallbackCarNo;
+ if (!code || !carNo) continue;
+ var grp = groups[carNo] = groups[carNo] || { meta: { carNo: carNo, carModel: "", quoteNo: "", vendor: "" }, items: [] };
+ ["차종:carModel", "견적번호:quoteNo", "공급처:vendor"].forEach(function (p) { var kv = p.split(":"); if (!grp.meta[kv[1]] && g(kv[0])) grp.meta[kv[1]] = g(kv[0]); });
+ var raw = g("원문부품명") || g("한글부품명");
+ grp.items.push({ code: code.toUpperCase(), rawName: raw, koName: g("한글부품명"), price: safeNum(g("단가"), 0),
+ quoteQty: safeNum(g("견적수량"), 1), inQty: safeNum(g("입고수량"), 0), outQty: safeNum(g("출고수량"), 0), fileName: g("첨부파일명") });
+ }
+ return true;
+ }
+ if (idx["견적총액"] !== undefined || idx["품목수"] !== undefined) return false;   // 요약 시트는 건너뜀
+ var text = aoa.map(function (a) { return a.join("\t"); }).join("\n");          // 부품명, 품번, 수량, 단가
+ var parsed = parseBulkText(text, app.customDict);
+ if (!parsed.length) return false;
+ var grp2 = groups[fallbackCarNo] = groups[fallbackCarNo] || { meta: { carNo: fallbackCarNo }, items: [] };
+ parsed.forEach(function (x) { grp2.items.push({ code: x.code, rawName: x.rawName, koName: "", price: x.price, quoteQty: x.quoteQty, inQty: 0, outQty: 0, fileName: "" }); });
+ return true;
 }
 function importFile(file) {
-  if (!file) return;
-  if (!window.XLSX) { alert("엑셀 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하세요."); return; }
-  var lower = String(file.name || "").toLowerCase();
-  file.arrayBuffer().then(function (buf) {
-    var wb = /\.xls[xm]?$/.test(lower) ? XLSX.read(new Uint8Array(buf), { type: "array" })
-      : XLSX.read(decodeText(buf), { type: "string" });
-    var groups = {}, any = false;
-    wb.SheetNames.forEach(function (name) {
-      var aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "" });
-      if (sheetToGroups(aoa, groups, app.activeCarNo)) any = true;
-    });
-    var keys = Object.keys(groups);
-    if (!any || !keys.length) { alert("인식 가능한 부품 행을 찾지 못했습니다."); return; }
-    var summary = keys.map(function (k) { return "- " + k + ": " + groups[k].items.length + "개 품목" + (app.cars[k] ? " (기존 " + app.cars[k].items.length + "개 교체)" : " (신규)"); }).join("\n");
-    if (!confirm("불러오기 결과:\n" + summary + "\n\n계속할까요?")) return;
-    keys.forEach(function (k) {
-      var g = groups[k], r = app.cars[k] || (app.cars[k] = newCarRecord(k));
-      ["carModel", "quoteNo", "vendor"].forEach(function (f) { if (g.meta[f]) r.meta[f] = g.meta[f]; });
-      r.items = g.items.map(function (x) { return newItem(x); });
-      addLog("파일 불러오기: " + file.name + " (" + r.items.length + "개 품목)", k);
-    });
-    if (!groups[app.activeCarNo]) app.activeCarNo = keys[0];
-    syncInputs(); persist(); render(); keys.forEach(scheduleAutoSync);
-  }).catch(function () { alert("파일을 읽는 중 오류가 발생했습니다."); });
+ if (!file) return;
+ if (!window.XLSX) { alert("엑셀 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하세요."); return; }
+ var lower = String(file.name || "").toLowerCase();
+ file.arrayBuffer().then(function (buf) {
+ var wb = /\.xls[xm]?$/.test(lower) ? XLSX.read(new Uint8Array(buf), { type: "array" })
+ : XLSX.read(decodeText(buf), { type: "string" });
+ var groups = {}, any = false;
+ wb.SheetNames.forEach(function (name) {
+ var aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "" });
+ if (sheetToGroups(aoa, groups, app.activeCarNo)) any = true;
+ });
+ var keys = Object.keys(groups);
+ if (!any || !keys.length) { alert("인식 가능한 부품 행을 찾지 못했습니다."); return; }
+ var summary = keys.map(function (k) { return "- " + k + ": " + groups[k].items.length + "개 품목" + (app.cars[k] ? " (기존 " + app.cars[k].items.length + "개 교체)" : " (신규)"); }).join("\n");
+ if (!confirm("불러오기 결과:\n" + summary + "\n\n계속할까요?")) return;
+ keys.forEach(function (k) {
+ var g = groups[k], r = app.cars[k] || (app.cars[k] = newCarRecord(k));
+ ["carModel", "quoteNo", "vendor"].forEach(function (f) { if (g.meta[f]) r.meta[f] = g.meta[f]; });
+ r.items = g.items.map(function (x) { return newItem(x); });
+ addLog("파일 불러오기: " + file.name + " (" + r.items.length + "개 품목)", k);
+ });
+ if (!groups[app.activeCarNo]) app.activeCarNo = keys[0];
+ syncInputs(); persist(); render(); keys.forEach(scheduleAutoSync);
+ }).catch(function () { alert("파일을 읽는 중 오류가 발생했습니다."); });
 }
 function detailRows(carNo) {
-  var r = app.cars[carNo], m = r.meta, rows = [DETAIL_HEADERS.slice()];
-  r.items.forEach(function (it) {
-    rows.push([m.carNo || carNo, m.carModel || "", m.quoteNo || "", m.vendor || "", it.code, it.koName, it.rawName, it.price, it.quoteQty,
-      it.inQty, it.outQty, it.inQty - it.outQty, it.price * it.inQty, it.price * it.outQty, it.fileName || ""]);
-  });
-  return rows;
+ var r = app.cars[carNo], m = r.meta, rows = [DETAIL_HEADERS.slice()];
+ r.items.forEach(function (it) {
+ rows.push([m.carNo || carNo, m.carModel || "", m.quoteNo || "", m.vendor || "", it.code, it.koName, it.rawName, it.price, it.quoteQty,
+ it.inQty, it.outQty, it.inQty - it.outQty, it.price * it.inQty, it.price * it.outQty, it.fileName || ""]);
+ });
+ return rows;
 }
 function exportAllCarsExcel() {
-  if (!window.XLSX) { exportCSV(); return; }
-  var wb = XLSX.utils.book_new(), keys = Object.keys(app.cars), used = {};
-  var sum = [["차량번호","차종","견적번호","공급처","품목수","견적총액","입고금액","출고금액","현재고금액"]];
-  keys.forEach(function (k, i) {
-    var r = app.cars[k], q = 0, inS = 0, outS = 0;
-    r.items.forEach(function (it) { q += it.price * it.quoteQty; inS += it.price * it.inQty; outS += it.price * it.outQty; });
-    sum.push([r.meta.carNo || k, r.meta.carModel, r.meta.quoteNo, r.meta.vendor, r.items.length, q, inS, outS, inS - outS]);
-    var nm = String(r.meta.carNo || k).replace(/[\\\/?*\[\]:]/g, "").slice(0, 31) || ("차량_" + (i + 1));
-    if (nm === SUMMARY_SHEET) nm += "_차량";
-    var base = nm, n = 2; while (used[nm]) { nm = base.slice(0, 28) + "_" + n++; }
-    used[nm] = true;
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(detailRows(k)), nm);
-  });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sum), SUMMARY_SHEET);
-  wb.SheetNames = [SUMMARY_SHEET].concat(wb.SheetNames.filter(function (n) { return n !== SUMMARY_SHEET; }));
-  XLSX.writeFile(wb, "차량별_부품입출고_현황.xlsx");
-  addLog("엑셀(.xlsx) 내보내기 완료 (" + keys.length + "개 차량)"); persist(); renderLogs();
+ if (!window.XLSX) { exportCSV(); return; }
+ var wb = XLSX.utils.book_new(), keys = Object.keys(app.cars), used = {};
+ var sum = [["차량번호","차종","견적번호","공급처","품목수","견적총액","입고금액","출고금액","현재고금액"]];
+ keys.forEach(function (k, i) {
+ var r = app.cars[k], q = 0, inS = 0, outS = 0;
+ r.items.forEach(function (it) { q += it.price * it.quoteQty; inS += it.price * it.inQty; outS += it.price * it.outQty; });
+ sum.push([r.meta.carNo || k, r.meta.carModel, r.meta.quoteNo, r.meta.vendor, r.items.length, q, inS, outS, inS - outS]);
+ var nm = String(r.meta.carNo || k).replace(/[\\\/?*\[\]:]/g, "").slice(0, 31) || ("차량_" + (i + 1));
+ if (nm === SUMMARY_SHEET) nm += "_차량";
+ var base = nm, n = 2; while (used[nm]) { nm = base.slice(0, 28) + "_" + n++; }
+ used[nm] = true;
+ XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(detailRows(k)), nm);
+ });
+ XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sum), SUMMARY_SHEET);
+ wb.SheetNames = [SUMMARY_SHEET].concat(wb.SheetNames.filter(function (n) { return n !== SUMMARY_SHEET; }));
+ XLSX.writeFile(wb, "차량별_부품입출고_현황.xlsx");
+ addLog("엑셀(.xlsx) 내보내기 완료 (" + keys.length + "개 차량)"); persist(); renderLogs();
 }
 function csvCell(v) {
-  var s = String(v === null || v === undefined ? "" : v);
-  if (/^[=+\-@\t\r]/.test(s) && isNaN(Number(s))) s = "'" + s;       // 수식 주입 방지
-  return '"' + s.replace(/"/g, '""') + '"';
+ var s = String(v === null || v === undefined ? "" : v);
+ if (/^[=+\-@\t\r]/.test(s) && isNaN(Number(s))) s = "'" + s;       // 수식 주입 방지
+ return '"' + s.replace(/"/g, '""') + '"';
 }
 function exportCSV() {
-  var carNo = app.activeCarNo, rows = detailRows(carNo);
-  var text = String.fromCharCode(0xFEFF) + rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n");
-  var url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8;" }));
-  var a = document.createElement("a"); a.href = url; a.download = carNo + "_입출고내역.csv";
-  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-  addLog("CSV 내보내기 완료"); persist(); renderLogs();
+ var carNo = app.activeCarNo, rows = detailRows(carNo);
+ var text = String.fromCharCode(0xFEFF) + rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n");
+ var url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8;" }));
+ var a = document.createElement("a"); a.href = url; a.download = carNo + "_입출고내역.csv";
+ document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+ addLog("CSV 내보내기 완료"); persist(); renderLogs();
 }
-
 /* ---------- 렌더 ---------- */
 function renderLogs() {
-  var logs = rec().logs || [], h = "";
-  for (var i = 0; i < logs.length; i++) h += '<div class="log-item">' + escapeHtml(logs[i]) + "</div>";
-  $("logList").innerHTML = h || "기록 없음";
+ var logs = rec().logs || [], h = "";
+ for (var i = 0; i < logs.length; i++) h += '<div class="log-item">' + escapeHtml(logs[i]) + "</div>";
+ $("logList").innerHTML = h || "기록 없음";
 }
 function hydrateThumbs() {
-  var imgs = document.querySelectorAll("img[data-fid]");
-  Array.prototype.forEach.call(imgs, function (img) { blobUrl(img.getAttribute("data-fid")).then(function (u) { if (u) img.src = u; }); });
+ var imgs = document.querySelectorAll("img[data-fid]");
+ Array.prototype.forEach.call(imgs, function (img) { blobUrl(img.getAttribute("data-fid")).then(function (u) { if (u) img.src = u; }); });
 }
 function renderFiles() {
-  var files = rec().files || [];
-  if (!files.length) { $("fileGallery").innerHTML = '<div class="sub">첨부된 파일이 없습니다.</div>'; return; }
-  var h = "";
-  files.forEach(function (f) {
-    var prev = f.kind === "image" ? '<img data-fid="' + escapeHtml(f.id) + '" alt="' + escapeHtml(f.name) + '" />'
-      : f.kind === "pdf" ? '<div class="doc-box pdf"><span>PDF</span><span style="font-size:10px">문서 보기</span></div>'
-      : '<div class="doc-box"><span>' + escapeHtml(f.ext) + '</span><span style="font-size:10px">파일 보기</span></div>';
-    h += '<div class="file-card"><div class="file-card-click" data-file-id="' + escapeHtml(f.id) + '">' + prev +
-      '<div class="file-caption">' + escapeHtml(f.name) + '</div><div class="file-sub">' + escapeHtml(f.carNo + (f.partLabel ? " · " + f.partLabel : "")) + '</div>' +
-      '<div class="file-sub">' + escapeHtml(f.sizeText + " · " + f.time) + '</div></div>' +
-      '<div class="file-actions"><button class="small danger" type="button" data-remove-file-id="' + escapeHtml(f.id) + '">삭제</button></div></div>';
-  });
-  $("fileGallery").innerHTML = h;
+ var files = rec().files || [];
+ if (!files.length) { $("fileGallery").innerHTML = '<div class="sub">첨부된 파일이 없습니다.</div>'; return; }
+ var h = "";
+ files.forEach(function (f) {
+ var prev = f.kind === "image" ? '<img data-fid="' + escapeHtml(f.id) + '" alt="' + escapeHtml(f.name) + '" />'
+ : f.kind === "pdf" ? '<div class="doc-box pdf"><span>PDF</span><span style="font-size:10px">문서 보기</span></div>'
+ : '<div class="doc-box"><span>' + escapeHtml(f.ext) + '</span><span style="font-size:10px">파일 보기</span></div>';
+ h += '<div class="file-card"><div class="file-card-click" data-file-id="' + escapeHtml(f.id) + '">' + prev +
+ '<div class="file-caption">' + escapeHtml(f.name) + '</div><div class="file-sub">' + escapeHtml(f.carNo + (f.partLabel ? " · " + f.partLabel : "")) + '</div>' +
+ '<div class="file-sub">' + escapeHtml(f.sizeText + " · " + f.time) + '</div></div>' +
+ '<div class="file-actions"><button class="small danger" type="button" data-remove-file-id="' + escapeHtml(f.id) + '">삭제</button></div></div>';
+ });
+ $("fileGallery").innerHTML = h;
 }
 function render() {
-  var r = rec(), m = mult(), tb = $("partTableBody"), h = "", q = 0, inT = 0, outT = 0;
-  r.items.forEach(function (it) {
-    var stock = it.inQty - it.outQty;
-    q += it.price * it.quoteQty * m; inT += it.price * it.inQty * m; outT += it.price * it.outQty * m;
-    var badge = '<span class="badge b-wait">입고대기</span>';
-    if (stock < 0) badge = '<span class="badge b-over">재고 음수</span>';
-    else if (it.inQty > 0 && stock === 0 && it.outQty > 0) badge = '<span class="badge b-out">출고완료</span>';
-    else if (stock > 0) badge = '<span class="badge b-in">재고보유 (' + stock + ")</span>";
-    var att = "";
-    if (it.fileId) att = it.fileKind === "image" ? '<img class="thumb-mini" data-fid="' + escapeHtml(it.fileId) + '" alt="첨부이미지" />' : '<span class="file-tag-mini">' + escapeHtml(fileExt(it.fileName)) + "</span>";
-    var id = escapeHtml(it.id);
-    h += "<tr><td>" + badge + "</td><td><strong>" + escapeHtml(it.code) + "</strong></td><td>" + att +
-      '<span style="display:inline-block;vertical-align:middle"><div class="ko-name">' + escapeHtml(it.koName) + '</div><div class="en-sub">' + escapeHtml(it.rawName) + "</div></span></td>" +
-      '<td class="num">' + fmt(it.price * m) + '</td><td class="num">' + it.quoteQty + '</td><td class="num">' + it.inQty + '</td><td class="num">' + it.outQty +
-      '</td><td class="num"><strong>' + stock + '</strong></td><td class="num">' + fmt(it.price * it.inQty * m) + '</td><td class="num">' + fmt(it.price * it.outQty * m) + "</td>" +
-      '<td class="center"><button class="small primary" type="button" data-action="in" data-id="' + id + '">입고</button> ' +
-      '<button class="small warn" type="button" data-action="out" data-id="' + id + '">출고</button> ' +
-      '<button class="small" type="button" data-action="file" data-id="' + id + '">파일첨부</button> ' +
-      '<button class="small" type="button" data-action="edit" data-id="' + id + '">한글수정</button></td></tr>';
-  });
-  tb.innerHTML = h || '<tr><td colspan="11" class="sub">등록된 부품이 없습니다. [일괄 등록] 또는 PDF를 첨부하세요.</td></tr>';
-  $("kpiQuoteLabel").textContent = "견적 부품 총액 (" + (m === 1 ? "VAT 별도" : "VAT 10% 포함") + ")";
-  $("kpiQuoteAmt").textContent = fmt(q); $("kpiInAmt").textContent = fmt(inT); $("kpiOutAmt").textContent = fmt(outT); $("kpiStockAmt").textContent = fmt(inT - outT);
-  renderFiles(); renderLogs(); hydrateThumbs();
+ var r = rec(), m = mult(), tb = $("partTableBody"), h = "", q = 0, inT = 0, outT = 0;
+ r.items.forEach(function (it) {
+ var stock = it.inQty - it.outQty;
+ q += it.price * it.quoteQty * m; inT += it.price * it.inQty * m; outT += it.price * it.outQty * m;
+ var badge = '<span class="badge b-wait">입고대기</span>';
+ if (stock < 0) badge = '<span class="badge b-over">재고 음수</span>';
+ else if (it.inQty > 0 && stock === 0 && it.outQty > 0) badge = '<span class="badge b-out">출고완료</span>';
+ else if (stock > 0) badge = '<span class="badge b-in">재고보유 (' + stock + ")</span>";
+ var att = "";
+ if (it.fileId) att = it.fileKind === "image" ? '<img class="thumb-mini" data-fid="' + escapeHtml(it.fileId) + '" alt="첨부이미지" />' : '<span class="file-tag-mini">' + escapeHtml(fileExt(it.fileName)) + "</span>";
+ var id = escapeHtml(it.id);
+ h += "<tr><td>" + badge + "</td><td><strong>" + escapeHtml(it.code) + "</strong></td><td>" + att +
+ '<span style="display:inline-block;vertical-align:middle"><div class="ko-name">' + escapeHtml(it.koName) + '</div><div class="en-sub">' + escapeHtml(it.rawName) + "</div></span></td>" +
+ '<td class="num">' + fmt(it.price * m) + '</td><td class="num">' + it.quoteQty + '</td><td class="num">' + it.inQty + '</td><td class="num">' + it.outQty +
+ '</td><td class="num"><strong>' + stock + '</strong></td><td class="num">' + fmt(it.price * it.inQty * m) + '</td><td class="num">' + fmt(it.price * it.outQty * m) + "</td>" +
+ '<td class="center"><button class="small primary" type="button" data-action="in" data-id="' + id + '">입고</button> ' +
+ '<button class="small warn" type="button" data-action="out" data-id="' + id + '">출고</button> ' +
+ '<button class="small" type="button" data-action="file" data-id="' + id + '">파일첨부</button> ' +
+ '<button class="small" type="button" data-action="edit" data-id="' + id + '">한글수정</button></td></tr>';
+ });
+ tb.innerHTML = h || '<tr><td colspan="11" class="sub">등록된 부품이 없습니다. [일괄 등록] 또는 PDF를 첨부하세요.</td></tr>';
+ $("kpiQuoteLabel").textContent = "견적 부품 총액 (" + (m === 1 ? "VAT 별도" : "VAT 10% 포함") + ")";
+ $("kpiQuoteAmt").textContent = fmt(q); $("kpiInAmt").textContent = fmt(inT); $("kpiOutAmt").textContent = fmt(outT); $("kpiStockAmt").textContent = fmt(inT - outT);
+ renderFiles(); renderLogs(); hydrateThumbs();
 }
-
 /* ---------- 이벤트 ---------- */
 document.addEventListener("DOMContentLoaded", function () {
-  syncInputs(); render();
-  if (!window.XLSX) setStatus("엑셀 라이브러리 로드 실패 (불러오기/내보내기 제한)", "unk");
-  $("savedCarSelect").addEventListener("change", function (e) { switchToCar(e.target.value, false); });
-  $("btnSaveCarNow").addEventListener("click", function () { addLog("현재 차량 저장"); persist(); render(); if (sheetConfigOk(true)) pushToSheet(app.activeCarNo, true); });
-  $("btnPushSheet").addEventListener("click", function () { persist(); pushToSheet(app.activeCarNo, false); });
-  $("btnPullSheet").addEventListener("click", pullFromSheet);
-  $("btnCopyExcelLink").addEventListener("click", copyExcelLink);
-  $("sheetWebAppUrl").addEventListener("change", function (e) { app.sheetUrl = e.target.value.trim(); persist(); });
-  $("sheetToken").addEventListener("change", function (e) { app.token = e.target.value.trim(); persist(); });
-  $("autoSync").addEventListener("change", function (e) {
-    app.autoSync = e.target.checked;
-    if (app.autoSync && !sheetConfigOk(false)) { app.autoSync = false; e.target.checked = false; }
-    persist();
-  });
-  $("vatMode").addEventListener("change", function () { app.vatMode = $("vatMode").value; persist(); render(); });
-  $("carNo").addEventListener("change", onCarNoChange);
-  ["carModel", "quoteNo", "vendor"].forEach(function (id) { $(id).addEventListener("change", onMetaChange); });
-  $("vendorSelect").addEventListener("change", function (e) { if (e.target.value) { $("vendor").value = e.target.value; addLog("공급처 선택: " + e.target.value); onMetaChange(); render(); } });
-  $("btnToggleParser").addEventListener("click", function () { $("parserBox").classList.toggle("hidden"); });
-  $("btnOpenBulkRegisterInline").addEventListener("click", function () { $("parserBox").classList.remove("hidden"); $("rawQuoteInput").focus(); });
-  $("btnBulkDeleteParts").addEventListener("click", bulkDeleteParts);
-  $("btnBulkDeletePartsInline").addEventListener("click", bulkDeleteParts);
-  $("btnRetranslate").addEventListener("click", retranslateAll);
-  $("btnImportExcel").addEventListener("click", function () { $("excelImportInput").click(); });
-  $("excelImportInput").addEventListener("change", function (e) { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; });
-  $("btnExportAllCarsExcel").addEventListener("click", exportAllCarsExcel);
-  $("btnExportCsv").addEventListener("click", exportCSV);
-  $("btnResetSample").addEventListener("click", resetSample);
-  $("btnParseReplace").addEventListener("click", function () { parseQuoteText(false); });
-  $("btnParseAppend").addEventListener("click", function () { parseQuoteText(true); });
-  $("btnClearParserText").addEventListener("click", function () { $("rawQuoteInput").value = ""; $("rawQuoteInput").focus(); });
-  var pendingItem = null;
-  $("btnSelectFiles").addEventListener("click", function () { pendingItem = null; $("anyFileInput").click(); });
-  $("anyFileInput").addEventListener("change", function (e) { handleFiles(e.target.files, null); e.target.value = ""; });
-  $("itemAnyFileInput").addEventListener("change", function (e) { var id = pendingItem; pendingItem = null; handleFiles(e.target.files, id); e.target.value = ""; });
-  var dz = $("fileDropZone");
-  dz.addEventListener("dragover", function (e) { e.preventDefault(); dz.style.borderColor = "#2563eb"; });
-  dz.addEventListener("dragleave", function () { dz.style.borderColor = "#cbd5e1"; });
-  dz.addEventListener("drop", function (e) { e.preventDefault(); dz.style.borderColor = "#cbd5e1"; if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files, null); });
-  document.addEventListener("paste", function (e) {
-    var its = e.clipboardData && e.clipboardData.items; if (!its) return;
-    var fs = []; for (var i = 0; i < its.length; i++) if (its[i].kind === "file") { var f = its[i].getAsFile(); if (f) fs.push(f); }
-    if (fs.length) handleFiles(fs, null);
-  });
-  $("fileGallery").addEventListener("click", function (e) {
-    var n = e.target;
-    while (n && n !== this) { if (n.getAttribute && n.getAttribute("data-remove-file-id")) { removeFile(n.getAttribute("data-remove-file-id")); return; } n = n.parentNode; }
-    n = e.target;
-    while (n && n !== this) { if (n.getAttribute && n.getAttribute("data-file-id")) { openFileModal(n.getAttribute("data-file-id")); return; } n = n.parentNode; }
-  });
-  $("btnCloseModal").addEventListener("click", closeModal);
-  $("fileModal").addEventListener("click", function (e) { if (e.target === this) closeModal(); });
-  $("partTableBody").addEventListener("click", function (e) {
-    var t = e.target;
-    while (t && t !== this) {
-      if (t.tagName === "BUTTON" && t.getAttribute("data-action")) {
-        var a = t.getAttribute("data-action"), id = t.getAttribute("data-id");
-        if (a === "in") handleIn(id); else if (a === "out") handleOut(id); else if (a === "edit") editKoName(id);
-        else if (a === "file") { pendingItem = id; $("itemAnyFileInput").click(); }
-        break;
-      }
-      t = t.parentNode;
-    }
-  });
+ syncInputs(); render();
+ if (!window.XLSX) setStatus("엑셀 라이브러리 로드 실패 (불러오기/내보내기 제한)", "unk");
+ $("savedCarSelect").addEventListener("change", function (e) { switchToCar(e.target.value, false); });
+ $("btnSaveCarNow").addEventListener("click", function () { addLog("현재 차량 저장"); persist(); render(); if (sheetConfigOk(true)) pushToSheet(app.activeCarNo, true); });
+ $("btnPushSheet").addEventListener("click", function () { persist(); pushToSheet(app.activeCarNo, false); });
+ $("btnPullSheet").addEventListener("click", pullFromSheet);
+ $("btnCopyExcelLink").addEventListener("click", copyExcelLink);
+ $("sheetWebAppUrl").addEventListener("change", function (e) { app.sheetUrl = e.target.value.trim(); persist(); });
+ $("sheetToken").addEventListener("change", function (e) { app.token = e.target.value.trim(); persist(); });
+ $("autoSync").addEventListener("change", function (e) {
+ app.autoSync = e.target.checked;
+ if (app.autoSync && !sheetConfigOk(false)) { app.autoSync = false; e.target.checked = false; }
+ persist();
+ });
+ $("vatMode").addEventListener("change", function () { app.vatMode = $("vatMode").value; persist(); render(); });
+ $("carNo").addEventListener("change", onCarNoChange);
+ ["carModel", "quoteNo", "vendor"].forEach(function (id) { $(id).addEventListener("change", onMetaChange); });
+ $("vendorSelect").addEventListener("change", function (e) { if (e.target.value) { $("vendor").value = e.target.value; addLog("공급처 선택: " + e.target.value); onMetaChange(); render(); } });
+ $("btnToggleParser").addEventListener("click", function () { $("parserBox").classList.toggle("hidden"); });
+ $("btnOpenBulkRegisterInline").addEventListener("click", function () { $("parserBox").classList.remove("hidden"); $("rawQuoteInput").focus(); });
+ $("btnBulkDeleteParts").addEventListener("click", bulkDeleteParts);
+ $("btnBulkDeletePartsInline").addEventListener("click", bulkDeleteParts);
+ $("btnRetranslate").addEventListener("click", retranslateAll);
+ $("btnImportExcel").addEventListener("click", function () { $("excelImportInput").click(); });
+ $("excelImportInput").addEventListener("change", function (e) { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; });
+ $("btnExportAllCarsExcel").addEventListener("click", exportAllCarsExcel);
+ $("btnExportCsv").addEventListener("click", exportCSV);
+ $("btnResetSample").addEventListener("click", resetSample);
+ $("btnParseReplace").addEventListener("click", function () { parseQuoteText(false); });
+ $("btnParseAppend").addEventListener("click", function () { parseQuoteText(true); });
+ $("btnClearParserText").addEventListener("click", function () { $("rawQuoteInput").value = ""; $("rawQuoteInput").focus(); });
+ var pendingItem = null;
+ $("btnSelectFiles").addEventListener("click", function () { pendingItem = null; $("anyFileInput").click(); });
+ $("anyFileInput").addEventListener("change", function (e) { handleFiles(e.target.files, null); e.target.value = ""; });
+ $("itemAnyFileInput").addEventListener("change", function (e) { var id = pendingItem; pendingItem = null; handleFiles(e.target.files, id); e.target.value = ""; });
+ var dz = $("fileDropZone");
+ dz.addEventListener("dragover", function (e) { e.preventDefault(); dz.style.borderColor = "#2563eb"; });
+ dz.addEventListener("dragleave", function () { dz.style.borderColor = "#cbd5e1"; });
+ dz.addEventListener("drop", function (e) { e.preventDefault(); dz.style.borderColor = "#cbd5e1"; if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files, null); });
+ document.addEventListener("paste", function (e) {
+ var its = e.clipboardData && e.clipboardData.items; if (!its) return;
+ var fs = []; for (var i = 0; i < its.length; i++) if (its[i].kind === "file") { var f = its[i].getAsFile(); if (f) fs.push(f); }
+ if (fs.length) handleFiles(fs, null);
+ });
+ $("fileGallery").addEventListener("click", function (e) {
+ var n = e.target;
+ while (n && n !== this) { if (n.getAttribute && n.getAttribute("data-remove-file-id")) { removeFile(n.getAttribute("data-remove-file-id")); return; } n = n.parentNode; }
+ n = e.target;
+ while (n && n !== this) { if (n.getAttribute && n.getAttribute("data-file-id")) { openFileModal(n.getAttribute("data-file-id")); return; } n = n.parentNode; }
+ });
+ $("btnCloseModal").addEventListener("click", closeModal);
+ $("fileModal").addEventListener("click", function (e) { if (e.target === this) closeModal(); });
+ $("partTableBody").addEventListener("click", function (e) {
+ var t = e.target;
+ while (t && t !== this) {
+ if (t.tagName === "BUTTON" && t.getAttribute("data-action")) {
+ var a = t.getAttribute("data-action"), id = t.getAttribute("data-id");
+ if (a === "in") handleIn(id); else if (a === "out") handleOut(id); else if (a === "edit") editKoName(id);
+ else if (a === "file") { pendingItem = id; $("itemAnyFileInput").click(); }
+ break;
+ }
+ t = t.parentNode;
+ }
+ });
 });
 })();
 </script>
