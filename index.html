@@ -136,6 +136,7 @@ td.center,th.center{text-align:center;white-space:nowrap}
  <button id="btnPushSheet" class="success" type="button">시트에 저장</button>
  <button id="btnPullSheet" type="button">시트에서 불러오기</button>
  <button id="btnCopyExcelLink" type="button">엑셀용 CSV 링크 복사</button>
+ <button id="btnDeleteEmptyCars" class="danger" type="button" title="부품이 하나도 없는 차량/차종 재고를 목록에서 삭제합니다">빈 차량 삭제</button>
  <label class="chk"><input id="autoSync" type="checkbox" /> 변경 시 자동 저장 (공용 사용 시 켜 두세요)</label>
  <span id="syncStatus" class="status">동기화 상태: 대기</span>
  </div>
@@ -1422,6 +1423,51 @@ function offerStockUse(vr, list) {
   Object.keys(touched).forEach(function (k) { changed(k); });
   return plan.length;
 }
+
+/* ================= 빈 차량(부품 0건) 삭제 ================= */
+function carDisplayName(k) { return isStockKey(k) ? "📦 " + stockLabel(k) + " (차종 재고)" : k; }
+function deleteEmptyCars() {
+  var keys = Object.keys(app.cars), empties = keys.filter(function (k) { return !app.cars[k].items.length; });
+  if (!empties.length) { alert("부품이 없는 차량이 없습니다.\n(부품이 남아 있는 차량은 먼저 '일괄 삭제'로 비운 뒤 삭제할 수 있습니다.)"); return; }
+  var kept = "";
+  if (empties.length === keys.length) {      /* 앱에는 최소 1개 기록이 필요 */
+    kept = empties.indexOf(app.activeCarNo) >= 0 ? app.activeCarNo : empties[0];
+    empties = empties.filter(function (k) { return k !== kept; });
+    if (!empties.length) { alert("현재 등록된 기록이 '" + carDisplayName(kept) + "' 하나뿐이라 삭제할 수 없습니다.\n(앱에는 최소 1개의 차량 기록이 필요합니다. 차량번호를 바꿔서 쓰세요.)"); return; }
+  }
+  var msg = "부품이 없는 차량/재고 " + empties.length + "건을 목록에서 삭제합니다.\n\n" + empties.slice(0, 15).map(function (k) { return "- " + carDisplayName(k); }).join("\n") +
+    (empties.length > 15 ? "\n... 외 " + (empties.length - 15) + "건" : "") +
+    (kept ? "\n\n※ '" + carDisplayName(kept) + "'는 마지막 기록이라 남겨 둡니다." : "") +
+    "\n\n구글 시트에 남아 있는 해당 차량 행도 함께 정리하며, 이 작업은 되돌릴 수 없습니다.\n계속할까요?";
+  if (!confirm(msg)) return;
+  var btn = $("btnDeleteEmptyCars"); btn.disabled = true;
+  var removed = [], failed = [], useSheet = sheetConfigOk(true);
+  var chain = Promise.resolve();
+  empties.forEach(function (k) {
+    chain = chain.then(function () {
+      var r = app.cars[k]; if (!r) return;
+      if (syncTimers[k]) { clearTimeout(syncTimers[k]); delete syncTimers[k]; }
+      var step = Promise.resolve(true);
+      if (useSheet) { r.allowEmptyOnce = true; r.forceOnce = true; step = pushToSheet(k, true); }   /* 시트의 해당 차량 행 정리 */
+      return step.then(function (ok) {
+        if (!ok) failed.push(k); else removed.push(k);
+      });
+    });
+  });
+  chain.then(function () {
+    /* 시트 정리가 끝난 기록만 한꺼번에 삭제 (저장 도중 활성 기록이 사라지지 않도록 마지막에 처리) */
+    removed.forEach(function (k) {
+      var r = app.cars[k]; if (!r) return;
+      (r.files || []).slice().forEach(function (fl) { idbDel(fl.id); });
+      delete app.cars[k]; delete syncTimers[k];
+    });
+    if (!app.cars[app.activeCarNo]) app.activeCarNo = Object.keys(app.cars)[0];
+    selected = {}; persist(); syncInputs(); render(); btn.disabled = false;
+    var t = removed.length + "건을 삭제했습니다." + (removed.length ? "\n" + removed.slice(0, 10).map(function (k) { return "- " + carDisplayName(k); }).join("\n") : "");
+    if (failed.length) t += "\n\n시트 정리에 실패해 남겨 둔 " + failed.length + "건: " + failed.map(carDisplayName).join(", ") + "\n(네트워크·배포 권한을 확인한 뒤 다시 시도하세요.)";
+    alert(t);
+  });
+}
 /* ================= 차대번호(VIN) ================= */
 function normVin(v) { return String(v || "").toUpperCase().replace(/[\s\-]/g, ""); }
 function isVin(v) { return /^[A-HJ-NPR-Z0-9]{17}$/.test(v) && /\d/.test(v) && /[A-Z]/.test(v); }
@@ -1647,6 +1693,7 @@ document.addEventListener("DOMContentLoaded", function () {
  $("btnPushSheet").addEventListener("click", function () { persist(); pushToSheet(app.activeCarNo, false); });
  $("btnPullSheet").addEventListener("click", pullFromSheet);
  $("btnCopyExcelLink").addEventListener("click", copyExcelLink);
+ $("btnDeleteEmptyCars").addEventListener("click", deleteEmptyCars);
  setInterval(pollSheet, POLL_MS);
  document.addEventListener("visibilitychange", function () { if (!document.hidden) pollSheet(); });
  setTimeout(pollSheet, 1500);
