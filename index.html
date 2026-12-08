@@ -26,8 +26,12 @@
     }
     .container { max-width: 1320px; margin: 0 auto; }
     .header {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
     }
     .header h1 { margin: 0; font-size: 22px; }
     .header .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
@@ -139,10 +143,10 @@
         <div class="sub">견적서 품목 자동 한글 변환 · 입고/출고 수량 및 금액 관리</div>
       </div>
       <div class="btn-group">
-        <button onclick="toggleParser()">견적 텍스트 일괄 등록</button>
-        <button onclick="retranslateAll()">전체 한글명 재변환</button>
-        <button class="success" onclick="exportCSV()">CSV 내보내기</button>
-        <button onclick="resetSample()">05노7580 샘플 복원</button>
+        <button id="btnToggleParser" type="button">견적 텍스트 일괄 등록</button>
+        <button id="btnRetranslate" type="button">전체 한글명 재변환</button>
+        <button id="btnExportCsv" class="success" type="button">CSV 내보내기</button>
+        <button id="btnResetSample" type="button">05노7580 샘플 복원</button>
       </div>
     </div>
 
@@ -168,24 +172,24 @@
     <div class="panel">
       <div class="meta-bar">
         <div>
-          <label>차량번호</label>
+          <label for="carNo">차량번호</label>
           <input id="carNo" value="05노7580" />
         </div>
         <div>
-          <label>차종</label>
+          <label for="carModel">차종</label>
           <input id="carModel" value="e-2008 GT" />
         </div>
         <div>
-          <label>견적번호</label>
+          <label for="quoteNo">견적번호</label>
           <input id="quoteNo" value="RVO261127004" />
         </div>
         <div>
-          <label>공급처</label>
+          <label for="vendor">공급처</label>
           <input id="vendor" value="(주)비전오토모빌 대전 서비스" />
         </div>
         <div>
-          <label>VAT 집계 기준</label>
-          <select id="vatMode" onchange="render()">
+          <label for="vatMode">VAT 집계 기준</label>
+          <select id="vatMode">
             <option value="supply">공급가액 기준 (견적서 부품계)</option>
             <option value="vat">VAT 10% 포함 기준</option>
           </select>
@@ -193,14 +197,14 @@
       </div>
 
       <div id="parserBox" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);">
-        <label>견적서 항목 붙여넣기 (형식: 부품명 | 품번 | 수량 | 단가 — 영문 명칭·약어도 자동 한글 변환됩니다)</label>
+        <label for="rawQuoteInput">견적서 항목 붙여넣기 (형식: 부품명 | 품번 | 수량 | 단가 — 영문 명칭·약어도 자동 한글 변환됩니다)</label>
         <textarea id="rawQuoteInput" placeholder="ALLOY WHEEL	PSA98281860XY	1	553100
 W/STRIP	PSA98000001	1	45000
 C/MEMBER	PSA98000002	1	210000
 GARNISH	PSA98000003	1	85000"></textarea>
         <div style="margin-top: 8px; display: flex; gap: 8px;">
-          <button class="primary" onclick="parseQuoteText()">항목 불러오기 (기존 목록 교체)</button>
-          <button onclick="parseQuoteText(true)">기존 목록에 추가</button>
+          <button id="btnParseReplace" class="primary" type="button">항목 불러오기 (기존 목록 교체)</button>
+          <button id="btnParseAppend" type="button">기존 목록에 추가</button>
         </div>
       </div>
     </div>
@@ -236,7 +240,7 @@ GARNISH	PSA98000003	1	85000"></textarea>
   </div>
 
   <script>
-    const STORAGE_KEY = 'acro_parts_io_ko_v2';
+    const STORAGE_KEY = 'acro_parts_io_ko_v4';
 
     const EXACT_DICT = {
       'ALLOY WHEEL': '알로이 휠',
@@ -327,26 +331,6 @@ GARNISH	PSA98000003	1	85000"></textarea>
       'UNIT': '유닛'
     };
 
-    function toKoreanPartName(rawName, customDict = {}) {
-      const cleaned = String(rawName || '').trim().replace(/\s+/g, ' ');
-      if (!cleaned) return '미지정 부품';
-
-      if (/[가-힣]/.test(cleaned)) return cleaned;
-
-      const upper = cleaned.toUpperCase();
-      if (customDict[upper]) return customDict[upper];
-      if (EXACT_DICT[upper]) return EXACT_DICT[upper];
-
-      // W/STRIP, C/MEMBER 같은 슬래시 약어를 먼저 치환한 뒤 공백/하이픈/언더스코어 단위로 분리
-      const preNormalized = upper
-        .replace(/\bW\s*\/\s*STRIP\b/g, '웨더스트립')
-        .replace(/\bC\s*\/\s*MEMBER\b/g, '크로스멤버');
-
-      const tokens = preNormalized.split(/[\s_-]+/).filter(Boolean);
-      const mapped = tokens.map(tok => customDict[tok] || WORD_DICT[tok] || tok);
-      return mapped.join(' ');
-    }
-
     const SAMPLE_RAW_ITEMS = [
       { code: 'PSA98281860XY', rawName: 'ALLOY WHEEL', price: 553100, quoteQty: 1 },
       { code: 'PSA98257365XT', rawName: 'WING MOULDING', price: 180100, quoteQty: 1 },
@@ -358,6 +342,27 @@ GARNISH	PSA98000003	1	85000"></textarea>
       { code: 'PSA98259672XT', rawName: 'BUMPER SKIRT', price: 195300, quoteQty: 1 },
       { code: 'PSA540401', rawName: 'ASSEMBLY VALVE', price: 5000, quoteQty: 1 }
     ];
+
+    function toKoreanPartName(rawName, customDict) {
+      const dict = customDict || {};
+      const cleaned = String(rawName || '').trim().replace(/\s+/g, ' ');
+      if (!cleaned) return '미지정 부품';
+      if (/[가-힣]/.test(cleaned)) return cleaned;
+
+      const upper = cleaned.toUpperCase();
+      if (dict[upper]) return dict[upper];
+      if (EXACT_DICT[upper]) return EXACT_DICT[upper];
+
+      const preNormalized = upper
+        .replace(/\bW\s*\/\s*STRIP\b/g, '웨더스트립')
+        .replace(/\bC\s*\/\s*MEMBER\b/g, '크로스멤버');
+
+      return preNormalized
+        .split(/[\s_-]+/)
+        .filter(Boolean)
+        .map(tok => dict[tok] || WORD_DICT[tok] || tok)
+        .join(' ');
+    }
 
     function buildSampleState() {
       return {
@@ -372,33 +377,33 @@ GARNISH	PSA98000003	1	85000"></textarea>
           id: idx + 1,
           code: x.code,
           rawName: x.rawName,
-          koName: toKoreanPartName(x.rawName),
+          koName: toKoreanPartName(x.rawName, {}),
           price: x.price,
           quoteQty: x.quoteQty,
           inQty: 0,
           outQty: 0
         })),
-        logs: ['시스템 초기화: 05노7580 견적서 품목 9건 로드 및 한글 자동 변환 완료']
+        logs: ['시스템 초기화: 05노7580 견적서 품목 9건 로드 완료']
       };
     }
 
-    let state = loadState();
-
     function loadState() {
       try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          parsed.customDict = parsed.customDict || {};
-          parsed.items = (parsed.items || []).map(it => ({
-            ...it,
-            koName: toKoreanPartName(it.rawName, parsed.customDict)
-          }));
-          return parsed;
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.items)) {
+            parsed.customDict = parsed.customDict || {};
+            parsed.meta = parsed.meta || buildSampleState().meta;
+            parsed.logs = Array.isArray(parsed.logs) ? parsed.logs : [];
+            return parsed;
+          }
         }
-      } catch (e) {}
+      } catch (err) {}
       return buildSampleState();
     }
+
+    let state = loadState();
 
     function saveState() {
       state.meta = {
@@ -407,12 +412,14 @@ GARNISH	PSA98000003	1	85000"></textarea>
         quoteNo: document.getElementById('quoteNo').value.trim(),
         vendor: document.getElementById('vendor').value.trim()
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {}
     }
 
     function addLog(msg) {
       const now = new Date().toLocaleTimeString('ko-KR', { hour12: false });
-      state.logs.unshift(`[${now}] ${msg}`);
+      state.logs.unshift('[' + now + '] ' + msg);
       if (state.logs.length > 100) state.logs.pop();
     }
 
@@ -424,16 +431,34 @@ GARNISH	PSA98000003	1	85000"></textarea>
       return document.getElementById('vatMode').value === 'vat' ? 1.1 : 1;
     }
 
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => {
+        if (c === '&') return '&';
+        if (c === '<') return '<';
+        if (c === '>') return '>';
+        if (c === '"') return '"';
+        return ''';
+      });
+    }
+
+    function toggleParser() {
+      const box = document.getElementById('parserBox');
+      if (!box) return;
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) {
+        const input = document.getElementById('rawQuoteInput');
+        if (input) input.focus();
+      }
+    }
+
     function editKoName(id) {
       const item = state.items.find(x => x.id === id);
       if (!item) return;
-      const nextName = prompt(`[한글 부품명 수정]\n원문: ${item.rawName}\n기록할 한글 명칭을 입력하세요:`, item.koName);
-      if (nextName === null) return;
-      const trimmed = nextName.trim();
-      if (!trimmed) return;
-      item.koName = trimmed;
-      state.customDict[item.rawName.toUpperCase()] = trimmed;
-      addLog(`한글명 수정/사전등록: ${item.rawName} → "${trimmed}"`);
+      const nextName = prompt('[한글 부품명 수정]\n원문: ' + item.rawName + '\n기록할 한글 명칭을 입력하세요:', item.koName);
+      if (nextName === null || !nextName.trim()) return;
+      item.koName = nextName.trim();
+      state.customDict[item.rawName.toUpperCase()] = item.koName;
+      addLog('한글명 수정: ' + item.rawName + ' -> "' + item.koName + '"');
       saveState();
       render();
     }
@@ -442,7 +467,7 @@ GARNISH	PSA98000003	1	85000"></textarea>
       state.items.forEach(item => {
         item.koName = toKoreanPartName(item.rawName, state.customDict);
       });
-      addLog('전체 품목 한글 부품명 자동 재변환 완료');
+      addLog('전체 품목 한글명 재변환 완료');
       saveState();
       render();
     }
@@ -450,12 +475,15 @@ GARNISH	PSA98000003	1	85000"></textarea>
     function handleIn(id) {
       const item = state.items.find(x => x.id === id);
       if (!item) return;
-      const input = prompt(`[입고 처리] ${item.koName} (${item.code})\n입고할 수량을 입력하세요 (현재고: ${item.inQty - item.outQty})`, '1');
+      const input = prompt('[입고 처리] ' + item.koName + ' (' + item.code + ')\n입고할 수량을 입력하세요 (현재고: ' + (item.inQty - item.outQty) + ')', '1');
       if (input === null) return;
       const qty = Number(input);
-      if (!Number.isFinite(qty) || qty <= 0) return alert('올바른 양수 수량을 입력하세요.');
+      if (!Number.isFinite(qty) || qty <= 0) {
+        alert('올바른 양수 수량을 입력하세요.');
+        return;
+      }
       item.inQty += qty;
-      addLog(`입고 +${qty}개 | ${item.koName} [${item.code}] (${fmt(item.price * qty)})`);
+      addLog('입고 +' + qty + '개 | ' + item.koName + ' [' + item.code + '] (' + fmt(item.price * qty) + ')');
       saveState();
       render();
     }
@@ -464,13 +492,89 @@ GARNISH	PSA98000003	1	85000"></textarea>
       const item = state.items.find(x => x.id === id);
       if (!item) return;
       const stock = item.inQty - item.outQty;
-      const input = prompt(`[출고 처리] ${item.koName} (${item.code})\n출고할 수량을 입력하세요 (출고 가능 재고: ${stock})`, '1');
+      const input = prompt('[출고 처리] ' + item.koName + ' (' + item.code + ')\n출고할 수량을 입력하세요 (출고 가능 재고: ' + stock + ')', '1');
       if (input === null) return;
       const qty = Number(input);
-      if (!Number.isFinite(qty) || qty <= 0) return alert('올바른 양수 수량을 입력하세요.');
-      if (qty > stock) return alert(`재고가 부족합니다. 현재고: ${stock}개`);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        alert('올바른 양수 수량을 입력하세요.');
+        return;
+      }
+      if (qty > stock) {
+        alert('재고가 부족합니다. 현재고: ' + stock + '개');
+        return;
+      }
       item.outQty += qty;
-      addLog(`출고 -${qty}개 | ${item.koName} [${item.code}] (${fmt(item.price * qty)})`);
+      addLog('출고 -' + qty + '개 | ' + item.koName + ' [' + item.code + '] (' + fmt(item.price * qty) + ')');
+      saveState();
+      render();
+    }
+
+    function parseQuoteText(append) {
+      const text = document.getElementById('rawQuoteInput').value.trim();
+      if (!text) {
+        alert('붙여넣을 견적 항목을 입력하세요.');
+        return;
+      }
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+
+      lines.forEach((line, idx) => {
+        const parts = line.split(/\t|,|\s{2,}/).map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 4) {
+          const rawName = parts[0];
+          const code = parts[1];
+          const qty = Number(String(parts[2]).replace(/[^0-9.]/g, '')) || 1;
+          const price = Number(String(parts[3]).replace(/[^0-9.]/g, '')) || 0;
+          parsed.push({
+            id: Date.now() + idx,
+            code: code,
+            rawName: rawName,
+            koName: toKoreanPartName(rawName, state.customDict),
+            price: price,
+            quoteQty: qty,
+            inQty: 0,
+            outQty: 0
+          });
+        }
+      });
+
+      if (!parsed.length) {
+        alert('형식을 인식하지 못했습니다. (부품명, 품번, 수량, 단가 순)');
+        return;
+      }
+
+      state.items = append ? state.items.concat(parsed) : parsed;
+      addLog('견적 항목 ' + parsed.length + '건 ' + (append ? '추가' : '불러오기') + ' 완료');
+      saveState();
+      render();
+    }
+
+    function exportCSV() {
+      const carNo = document.getElementById('carNo').value.trim();
+      const rows = [['차량번호', '품번', '한글부품명', '원문부품명', '단가', '견적수량', '입고수량', '출고수량', '현재고', '입고금액', '출고금액']];
+      state.items.forEach(i => {
+        const stock = i.inQty - i.outQty;
+        rows.push([
+          carNo, i.code, i.koName, i.rawName, i.price, i.quoteQty, i.inQty, i.outQty, stock,
+          i.price * i.inQty, i.price * i.outQty
+        ]);
+      });
+      const csv = '\uFEFF' + rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (carNo || 'parts') + '_입출고내역.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function resetSample() {
+      state = buildSampleState();
+      document.getElementById('carNo').value = state.meta.carNo;
+      document.getElementById('carModel').value = state.meta.carModel;
+      document.getElementById('quoteNo').value = state.meta.quoteNo;
+      document.getElementById('vendor').value = state.meta.vendor;
       saveState();
       render();
     }
@@ -498,30 +602,29 @@ GARNISH	PSA98000003	1	85000"></textarea>
         if (item.inQty > 0 && stock === 0 && item.outQty > 0) {
           badge = '<span class="badge b-out">출고완료</span>';
         } else if (stock > 0) {
-          badge = `<span class="badge b-in">재고보유 (${stock})</span>`;
+          badge = '<span class="badge b-in">재고보유 (' + stock + ')</span>';
         }
 
         const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td>${badge}</td>
-          <td><strong>${escapeHtml(item.code)}</strong></td>
-          <td>
-            <div class="ko-name">${escapeHtml(item.koName)}</div>
-            <div class="en-sub">${escapeHtml(item.rawName)}</div>
-          </td>
-          <td class="num">${fmt(item.price * m)}</td>
-          <td class="num">${item.quoteQty}</td>
-          <td class="num">${item.inQty}</td>
-          <td class="num">${item.outQty}</td>
-          <td class="num"><strong>${stock}</strong></td>
-          <td class="num">${fmt(iAmt)}</td>
-          <td class="num">${fmt(oAmt)}</td>
-          <td class="center">
-            <button class="btn small primary" onclick="handleIn(${item.id})">입고</button>
-            <button class="btn small warn" onclick="handleOut(${item.id})">출고</button>
-            <button class="btn small" onclick="editKoName(${item.id})">한글수정</button>
-          </td>
-        `;
+        tr.innerHTML =
+          '<td>' + badge + '</td>' +
+          '<td><strong>' + escapeHtml(item.code) + '</strong></td>' +
+          '<td>' +
+            '<div class="ko-name">' + escapeHtml(item.koName) + '</div>' +
+            '<div class="en-sub">' + escapeHtml(item.rawName) + '</div>' +
+          '</td>' +
+          '<td class="num">' + fmt(item.price * m) + '</td>' +
+          '<td class="num">' + item.quoteQty + '</td>' +
+          '<td class="num">' + item.inQty + '</td>' +
+          '<td class="num">' + item.outQty + '</td>' +
+          '<td class="num"><strong>' + stock + '</strong></td>' +
+          '<td class="num">' + fmt(iAmt) + '</td>' +
+          '<td class="num">' + fmt(oAmt) + '</td>' +
+          '<td class="center">' +
+            '<button class="btn small primary" type="button" data-action="in" data-id="' + item.id + '">입고</button> ' +
+            '<button class="btn small warn" type="button" data-action="out" data-id="' + item.id + '">출고</button> ' +
+            '<button class="btn small" type="button" data-action="edit" data-id="' + item.id + '">한글수정</button>' +
+          '</td>';
         tbody.appendChild(tr);
       });
 
@@ -531,85 +634,38 @@ GARNISH	PSA98000003	1	85000"></textarea>
       document.getElementById('kpiStockAmt').textContent = fmt(inTotal - outTotal);
 
       const logEl = document.getElementById('logList');
-      logEl.innerHTML = state.logs.map(l => `<div class="log-item">${escapeHtml(l)}</div>`).join('') || '기록 없음';
+      logEl.innerHTML = state.logs.map(l => '<div class="log-item">' + escapeHtml(l) + '</div>').join('') || '기록 없음';
     }
 
-    function toggleParser() {
-      document.getElementById('parserBox').classList.toggle('hidden');
-    }
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('carNo').value = state.meta.carNo || '';
+      document.getElementById('carModel').value = state.meta.carModel || '';
+      document.getElementById('quoteNo').value = state.meta.quoteNo || '';
+      document.getElementById('vendor').value = state.meta.vendor || '';
 
-    function parseQuoteText(append = false) {
-      const text = document.getElementById('rawQuoteInput').value.trim();
-      if (!text) return alert('붙여넣을 견적 항목을 입력하세요.');
-      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const parsed = [];
+      document.getElementById('btnToggleParser').addEventListener('click', toggleParser);
+      document.getElementById('btnRetranslate').addEventListener('click', retranslateAll);
+      document.getElementById('btnExportCsv').addEventListener('click', exportCSV);
+      document.getElementById('btnResetSample').addEventListener('click', resetSample);
+      document.getElementById('btnParseReplace').addEventListener('click', () => parseQuoteText(false));
+      document.getElementById('btnParseAppend').addEventListener('click', () => parseQuoteText(true));
+      document.getElementById('vatMode').addEventListener('change', render);
 
-      lines.forEach((line, idx) => {
-        const parts = line.split(/\t|,|\s{2,}/).map(s => s.trim()).filter(Boolean);
-        if (parts.length >= 4) {
-          const rawName = parts[0];
-          const code = parts[1];
-          const qty = Number(String(parts[2]).replace(/[^0-9.]/g, '')) || 1;
-          const price = Number(String(parts[3]).replace(/[^0-9.]/g, '')) || 0;
-          parsed.push({
-            id: Date.now() + idx,
-            code,
-            rawName,
-            koName: toKoreanPartName(rawName, state.customDict),
-            price,
-            quoteQty: qty,
-            inQty: 0,
-            outQty: 0
-          });
-        }
+      ['carNo', 'carModel', 'quoteNo', 'vendor'].forEach(id => {
+        document.getElementById(id).addEventListener('change', saveState);
       });
 
-      if (!parsed.length) return alert('형식을 인식하지 못했습니다. (부품명, 품번, 수량, 단가 순)');
-      state.items = append ? state.items.concat(parsed) : parsed;
-      addLog(`견적 항목 ${parsed.length}건 ${append ? '추가' : '불러오기'} 및 한글 변환 완료`);
-      saveState();
-      render();
-    }
-
-    function exportCSV() {
-      const carNo = document.getElementById('carNo').value.trim();
-      const rows = [['차량번호', '품번', '한글부품명', '원문부품명', '단가', '견적수량', '입고수량', '출고수량', '현재고', '입고금액', '출고금액']];
-      state.items.forEach(i => {
-        const stock = i.inQty - i.outQty;
-        rows.push([
-          carNo, i.code, i.koName, i.rawName, i.price, i.quoteQty, i.inQty, i.outQty, stock,
-          i.price * i.inQty, i.price * i.outQty
-        ]);
+      document.getElementById('partTableBody').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        if (btn.dataset.action === 'in') handleIn(id);
+        if (btn.dataset.action === 'out') handleOut(id);
+        if (btn.dataset.action === 'edit') editKoName(id);
       });
-      const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${carNo || 'parts'}_입출고내역.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
 
-    function resetSample() {
-      state = buildSampleState();
-      document.getElementById('carNo').value = state.meta.carNo;
-      document.getElementById('carModel').value = state.meta.carModel;
-      document.getElementById('quoteNo').value = state.meta.quoteNo;
-      document.getElementById('vendor').value = state.meta.vendor;
-      saveState();
       render();
-    }
-
-    function escapeHtml(s) {
-      return String(s).replace(/[&<>"']/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": ''' }[c]));
-    }
-
-    ['carNo', 'carModel', 'quoteNo', 'vendor'].forEach(id => {
-      document.getElementById(id).addEventListener('change', saveState);
     });
-
-    render();
   </script>
 </body>
 </html>
