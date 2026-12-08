@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>부품 입출고 관리 시스템 (모든 파일 · PDF 첨부)</title>
+  <title>부품 입출고 관리 시스템 (PDF 자동 추출 · 기록)</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -257,13 +257,14 @@
       background: #fafafa;
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
   <div class="container">
     <div class="header">
       <div>
         <h1>부품 입출고 관리 시스템</h1>
-        <div class="sub">견적서 품목 자동 한글 변환 · 모든 파일/PDF/사진 자동 기록 · 입고/출고 금액 관리</div>
+        <div class="sub">PDF 견적서 자동 추출 · 품목 한글 자동 변환 · 파일/사진 자동 기록 · 입출고 금액 관리</div>
       </div>
       <div class="btn-group">
         <button id="btnToggleParser" type="button">견적 텍스트 일괄 등록</button>
@@ -330,16 +331,16 @@
     </div>
 
     <div class="panel">
-      <h2>견적서(PDF/이미지) · 모든 파일 첨부 (선택 시 자동 기록)</h2>
+      <h2>견적서(PDF) · 사진 · 모든 파일 첨부 (선택 시 자동 추출 및 기록)</h2>
       <div id="fileDropZone" class="file-drop">
         <div>
-          <div style="font-weight: 700; font-size: 13px;">PDF 견적서, 부품 사진, 기타 모든 파일을 선택·드래그·붙여넣기(Ctrl+V)하세요</div>
-          <div class="sub">첨부 즉시 목록과 입출고 이력 로그에 파일명·형식·날짜·시간·차량번호가 자동 기록됩니다.</div>
+          <div style="font-weight: 700; font-size: 13px;">PDF 견적서를 올리면 품번·부품명·단가·수량이 자동 추출되어 목록에 반영됩니다</div>
+          <div class="sub">파일 선택·드래그·붙여넣기(Ctrl+V) 시 목록과 입출고 이력 로그에 자동 기록됩니다.</div>
         </div>
         <div class="btn-group">
           <input id="anyFileInput" type="file" accept="*/*" multiple style="display: none;" />
           <input id="itemAnyFileInput" type="file" accept="*/*" style="display: none;" />
-          <button id="btnSelectFiles" class="primary" type="button">파일 / PDF 첨부</button>
+          <button id="btnSelectFiles" class="primary" type="button">파일 / PDF 자동 첨부</button>
         </div>
       </div>
       <div id="fileGallery" class="file-gallery"></div>
@@ -393,7 +394,12 @@
 
   <script>
     (function () {
-      var STORAGE_KEY = "acro_parts_io_allfiles_v1";
+      if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      }
+
+      var STORAGE_KEY = "acro_parts_io_autopdf_v1";
       var pendingItemIdForFile = null;
 
       var EXACT_DICT = {
@@ -599,6 +605,13 @@
 
       var state = loadState();
 
+      function syncMetaInputs() {
+        document.getElementById("carNo").value = state.meta.carNo || "";
+        document.getElementById("carModel").value = state.meta.carModel || "";
+        document.getElementById("quoteNo").value = state.meta.quoteNo || "";
+        document.getElementById("vendor").value = state.meta.vendor || "";
+      }
+
       function saveState() {
         state.meta = {
           carNo: document.getElementById("carNo").value.trim(),
@@ -620,7 +633,7 @@
       function addLog(msg) {
         var now = new Date().toLocaleTimeString("ko-KR", { hour12: false });
         state.logs.unshift("[" + now + "] " + msg);
-        if (state.logs.length > 150) state.logs.pop();
+        if (state.logs.length > 200) state.logs.pop();
       }
 
       function fmt(n) {
@@ -657,11 +670,11 @@
         var out = "";
         for (var i = 0; i < str.length; i++) {
           var ch = str.charAt(i);
-          if (ch === "&") out += "&amp;";
-          else if (ch === "<") out += "&lt;";
-          else if (ch === ">") out += "&gt;";
-          else if (ch === '"') out += "&quot;";
-          else if (ch === "'") out += "&#39;";
+          if (ch === "&") out += "&";
+          else if (ch === "<") out += "<";
+          else if (ch === ">") out += ">";
+          else if (ch === '"') out += """;
+          else if (ch === "'") out += "'";
           else out += ch;
         }
         return out;
@@ -714,6 +727,167 @@
         document.getElementById("modalPreviewArea").innerHTML = "";
       }
 
+      function onlyDigits(str) {
+        var out = "";
+        var s = String(str || "");
+        for (var i = 0; i < s.length; i++) {
+          var ch = s.charAt(i);
+          if ((ch >= "0" && ch <= "9") || ch === ".") out += ch;
+        }
+        return out;
+      }
+
+      function parseQuoteFromTextLines(lines, fallbackCarNoFromFilename) {
+        var fullText = lines.join("\n");
+        var carMatch = fullText.match(/\d{2,3}[가-힣]\d{4}/);
+        var quoteMatch = fullText.match(/RVO[0-9A-Z]+/i);
+        var modelMatch = fullText.match(/e-2008\s*GT/i);
+        var vendorMatch = fullText.match(/\(주\)비전오토모빌[^\n]*/);
+
+        var detectedCarNo = (carMatch && carMatch[0]) || fallbackCarNoFromFilename || "";
+        var detectedQuoteNo = (quoteMatch && quoteMatch[0]) || "";
+        var detectedModel = (modelMatch && modelMatch[0]) || "";
+        var detectedVendor = (vendorMatch && vendorMatch[0].trim()) || "";
+
+        var items = [];
+        var codeRegex = /^(PSA[A-Z0-9]+|[A-Z0-9]{6,})$/i;
+
+        for (var i = 0; i < lines.length; i++) {
+          var tok = lines[i].trim();
+          if (!tok) continue;
+          if (codeRegex.test(tok)) {
+            var code = tok.toUpperCase();
+            var rawName = "";
+            for (var back = i - 1; back >= 0 && back >= i - 3; back--) {
+              var prev = lines[back].trim();
+              if (!prev) continue;
+              if (/^[A-F]$/.test(prev) || /^\d+(\.\d+)?$/.test(prev) || /^[\d,]+$/.test(prev)) continue;
+              if (prev.indexOf("견적") >= 0 || prev.indexOf("합계") >= 0 || prev.indexOf("코드") >= 0) continue;
+              rawName = prev;
+              break;
+            }
+
+            var qty = 1;
+            var price = 0;
+            for (var fwd = i + 1; fwd < lines.length && fwd <= i + 6; fwd++) {
+              var next = lines[fwd].trim();
+              if (!next) continue;
+              if (/^[A-F]$/.test(next)) continue;
+              if (/^\d+\.\d+$/.test(next)) {
+                qty = Number(next) || 1;
+                break;
+              }
+              var numStr = next.replace(/,/g, "");
+              if (/^\d+$/.test(numStr) && Number(numStr) >= 1000) {
+                price = Number(numStr);
+                break;
+              }
+            }
+
+            if (rawName && price > 0) {
+              items.push({
+                id: new Date().getTime() + items.length,
+                code: code,
+                rawName: rawName,
+                koName: toKoreanPartName(rawName, state.customDict),
+                price: price,
+                quoteQty: qty,
+                inQty: 0,
+                outQty: 0,
+                fileUrl: "",
+                fileName: "",
+                fileKind: ""
+              });
+            }
+          }
+        }
+
+        return {
+          carNo: detectedCarNo,
+          carModel: detectedModel,
+          quoteNo: detectedQuoteNo,
+          vendor: detectedVendor,
+          items: items
+        };
+      }
+
+      function extractPdfAndAutoApply(file, dataUrl, fileName, sizeText, stamp) {
+        var fnCarMatch = String(fileName || "").match(/\d{2,3}[가-힣]\d{4}/);
+        var fnCarNo = fnCarMatch ? fnCarMatch[0] : "";
+
+        if (!window.pdfjsLib || !window.pdfjsLib.getDocument) {
+          addLog("PDF 자동기록 | " + (fnCarNo || state.meta.carNo || "미지정차량") + " | " + fileName + " (" + sizeText + ")");
+          return;
+        }
+
+        var binary = atob(dataUrl.split(",")[1]);
+        var len = binary.length;
+        var bytes = new Uint8Array(len);
+        for (var i = 0; i < len; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+
+        window.pdfjsLib.getDocument({ data: bytes }).promise.then(function (pdf) {
+          var pagePromises = [];
+          for (var p = 1; p <= pdf.numPages; p++) {
+            pagePromises.push(
+              pdf.getPage(p).then(function (page) {
+                return page.getTextContent().then(function (tc) {
+                  var arr = [];
+                  for (var k = 0; k < tc.items.length; k++) {
+                    var str = String(tc.items[k].str || "").trim();
+                    if (str) arr.push(str);
+                  }
+                  return arr;
+                });
+              })
+            );
+          }
+
+          return Promise.all(pagePromises).then(function (pagesArr) {
+            var allLines = [];
+            for (var pIdx = 0; pIdx < pagesArr.length; pIdx++) {
+              allLines = allLines.concat(pagesArr[pIdx]);
+            }
+
+            var extracted = parseQuoteFromTextLines(allLines, fnCarNo);
+            if (extracted.carNo) state.meta.carNo = extracted.carNo;
+            if (extracted.carModel) state.meta.carModel = extracted.carModel;
+            if (extracted.quoteNo) state.meta.quoteNo = extracted.quoteNo;
+            if (extracted.vendor) state.meta.vendor = extracted.vendor;
+
+            var activeCar = state.meta.carNo || "미지정차량";
+            if (extracted.items && extracted.items.length > 0) {
+              for (var mIdx = 0; mIdx < extracted.items.length; mIdx++) {
+                extracted.items[mIdx].fileUrl = dataUrl;
+                extracted.items[mIdx].fileName = fileName;
+                extracted.items[mIdx].fileKind = "pdf";
+              }
+              state.items = extracted.items;
+              addLog(
+                "PDF 자동추출·기록 | " +
+                  activeCar +
+                  " | " +
+                  fileName +
+                  " -> 부품 " +
+                  extracted.items.length +
+                  "건 자동 반영"
+              );
+            } else {
+              addLog("PDF 자동기록 | " + activeCar + " | " + fileName + " (" + sizeText + ")");
+            }
+
+            syncMetaInputs();
+            saveState();
+            render();
+          });
+        }).catch(function () {
+          addLog("PDF 자동기록 | " + (fnCarNo || state.meta.carNo || "미지정차량") + " | " + fileName + " (" + sizeText + ")");
+          saveState();
+          render();
+        });
+      }
+
       function recordAnyFile(file, targetItemId) {
         if (!file) return;
         var reader = new FileReader();
@@ -747,6 +921,8 @@
               fileRecord.partLabel = item.koName + " [" + item.code + "]";
               addLog("파일 자동기록 | " + carNo + " | " + item.koName + " -> " + fileName + " (" + sizeText + ")");
             }
+          } else if (kind === "pdf" && String(dataUrl).indexOf("base64,") >= 0) {
+            extractPdfAndAutoApply(file, dataUrl, fileName, sizeText, stamp);
           } else {
             addLog("파일 자동기록 | " + carNo + " | " + fileName + " (" + ext + ", " + sizeText + ")");
           }
@@ -838,16 +1014,6 @@
         addLog("출고 -" + qty + "개 | " + item.koName + " [" + item.code + "] (" + fmt(item.price * qty) + ")");
         saveState();
         render();
-      }
-
-      function onlyDigits(str) {
-        var out = "";
-        var s = String(str || "");
-        for (var i = 0; i < s.length; i++) {
-          var ch = s.charAt(i);
-          if ((ch >= "0" && ch <= "9") || ch === ".") out += ch;
-        }
-        return out;
       }
 
       function splitLineCells(line) {
@@ -953,10 +1119,7 @@
 
       function resetSample() {
         state = buildSampleState();
-        document.getElementById("carNo").value = state.meta.carNo;
-        document.getElementById("carModel").value = state.meta.carModel;
-        document.getElementById("quoteNo").value = state.meta.quoteNo;
-        document.getElementById("vendor").value = state.meta.vendor;
+        syncMetaInputs();
         saveState();
         render();
       }
@@ -1075,10 +1238,7 @@
       }
 
       document.addEventListener("DOMContentLoaded", function () {
-        document.getElementById("carNo").value = state.meta.carNo || "";
-        document.getElementById("carModel").value = state.meta.carModel || "";
-        document.getElementById("quoteNo").value = state.meta.quoteNo || "";
-        document.getElementById("vendor").value = state.meta.vendor || "";
+        syncMetaInputs();
 
         document.getElementById("btnToggleParser").addEventListener("click", toggleParser);
         document.getElementById("btnRetranslate").addEventListener("click", retranslateAll);
