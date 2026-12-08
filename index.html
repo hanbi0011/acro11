@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -531,7 +532,7 @@ function sheetConfigOk(silent) {
 function buildPayload(carNo) {
  var r = app.cars[carNo];
  return JSON.stringify({
- token: app.token, meta: r.meta, oldCarNo: r.pendingOldCarNo || "", allowEmpty: !!r.allowEmptyOnce, logEntry: r.logs[0] || "",
+ token: app.token, baseRev: r.rev || "", force: !!r.forceOnce, meta: r.meta, oldCarNo: r.pendingOldCarNo || "", allowEmpty: !!r.allowEmptyOnce, logEntry: r.logs[0] || "",
  items: r.items.map(function (it) { return { code: it.code, koName: it.koName, rawName: it.rawName, price: it.price,
  quoteQty: it.quoteQty, inQty: it.inQty, outQty: it.outQty, fileName: it.fileName }; })
  });
@@ -539,6 +540,7 @@ function buildPayload(carNo) {
 function pushToSheet(carNo, silent) {
  if (!sheetConfigOk(silent)) return Promise.resolve(false);
  var r = app.cars[carNo]; if (!r) return Promise.resolve(false);
+ pushing++; var sentVer = r.ver || 0;
  setStatus("저장 중...", "");
  var url = app.sheetUrl.trim(), body = buildPayload(carNo);
  return fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: body, redirect: "follow" })
@@ -546,11 +548,13 @@ function pushToSheet(carNo, silent) {
  .then(function (data) {
  if (data && data.ok) {
  r.pendingOldCarNo = ""; r.allowEmptyOnce = false;
+ r.forceOnce = false; if (data.rev) r.rev = data.rev; if ((r.ver || 0) === sentVer) r.dirty = false;
  setStatus(carNo + " 저장 완료 (" + data.count + "개 품목, " + (data.savedAt || "") + ")", "ok");
  addLog("시트 저장 완료 (" + data.count + "개 품목)", carNo); persist(); renderLogs();
  if (!silent) alert("구글 시트에 저장되었습니다. (" + data.count + "개 품목)");
  return true;
  }
+ if (data && data.conflict) { setStatus("다른 사용자가 먼저 수정함", "err"); handleConflict(carNo, silent); return false; }
  var msg = (data && data.error) || "알 수 없는 오류";
  setStatus("저장 실패: " + msg, "err");
  if (!silent) alert("시트 저장 실패: " + msg);
@@ -564,14 +568,19 @@ function pushToSheet(carNo, silent) {
  if (!silent) alert("전송은 했지만 결과를 확인할 수 없습니다. 구글 시트의 PARTS_LEDGER를 확인하세요.");
  return false;
  }, function () { setStatus("네트워크 오류", "err"); if (!silent) alert("네트워크 오류로 저장하지 못했습니다."); return false; });
- });
+ })
+ .then(function (v) { pushing--; return v; });
 }
 function scheduleAutoSync(carNo) {
  if (!app.autoSync || !sheetConfigOk(true)) return;
  if (syncTimers[carNo]) clearTimeout(syncTimers[carNo]);
  syncTimers[carNo] = setTimeout(function () { delete syncTimers[carNo]; if (app.cars[carNo]) pushToSheet(carNo, true); }, 800);
 }
-function changed(carNo) { persist(); scheduleAutoSync(carNo || app.activeCarNo); }
+function changed(carNo) {
+ var c = carNo || app.activeCarNo;
+ if (app.cars[c]) { app.cars[c].dirty = true; app.cars[c].ver = (app.cars[c].ver || 0) + 1; }
+ persist(); scheduleAutoSync(c);
+}
 function pullFromSheet() {
  if (!sheetConfigOk(false)) return;
  var carNo = app.activeCarNo, r = rec();
@@ -589,10 +598,70 @@ function pullFromSheet() {
  inQty: row.inQty, outQty: row.outQty, fileId: old.fileId, fileName: row.fileName || old.fileName, fileKind: old.fileKind });
  });
  if (data.meta) { ["carModel", "quoteNo", "vendor"].forEach(function (k) { if (data.meta[k]) r.meta[k] = data.meta[k]; }); }
+ r.rev = data.rev || ""; r.dirty = false;
  addLog("구글 시트에서 " + r.items.length + "개 품목 불러오기 완료");
  persist(); syncInputs(); render(); setStatus(carNo + " 불러오기 완료", "ok");
  })
  .catch(function () { setStatus("불러오기 실패 (URL/배포 권한 확인)", "err"); alert("불러오기에 실패했습니다. 웹앱 URL과 배포 권한(모든 사용자)을 확인하세요."); });
+}
+/* ---------- 자동 갱신(폴링) + 충돌 처리 ---------- */
+var POLL_MS = 15000, polling = false, pushing = 0;
+function fetchCar(carNo) {
+ return fetch(app.sheetUrl.trim() + "?token=" + encodeURIComponent(app.token) + "&carNo=" + encodeURIComponent(carNo))
+ .then(function (res) { return res.json(); });
+}
+function applyRemote(carNo, data) {
+ var r = app.cars[carNo] || (app.cars[carNo] = newCarRecord(carNo));
+ var oldByCode = {}; r.items.forEach(function (it) { oldByCode[it.code] = it; });
+ r.items = data.items.map(function (row) {
+ var old = oldByCode[row.code] || {};
+ return newItem({ code: row.code, rawName: row.rawName || row.koName, koName: row.koName, price: row.price,
+ quoteQty: row.quoteQty, inQty: row.inQty, outQty: row.outQty,
+ fileId: old.fileId, fileName: row.fileName || old.fileName, fileKind: old.fileKind });
+ });
+ if (data.meta) { ["carModel", "quoteNo", "vendor"].forEach(function (k) { if (data.meta[k]) r.meta[k] = data.meta[k]; }); }
+ r.rev = data.rev || r.rev || ""; r.dirty = false;
+}
+function handleConflict(carNo, silent) {
+ var r = app.cars[carNo];
+ if (confirm("다른 사람이 먼저 수정했습니다.\n[확인] 최신 내용 불러오기 (내 미저장 변경은 사라집니다)\n[취소] 내 내용으로 덮어쓰기")) {
+ fetchCar(carNo).then(function (data) {
+ if (data && data.ok && data.items) {
+ applyRemote(carNo, data); addLog("충돌: 최신 내용 불러옴", carNo);
+ persist(); syncInputs(); render(); setStatus(carNo + " 최신 내용 반영", "ok");
+ }
+ });
+ } else { r.forceOnce = true; pushToSheet(carNo, silent); }
+}
+function pollSheet() {
+ if (polling || pushing || document.hidden || Object.keys(syncTimers).length || !sheetConfigOk(true)) return;
+ var ae = document.activeElement;
+ if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return; /* 입력 중이면 건너뜀 */
+ polling = true;
+ fetch(app.sheetUrl.trim() + "?action=revs&token=" + encodeURIComponent(app.token))
+ .then(function (res) { return res.json(); })
+ .then(function (data) {
+ if (!data || !data.ok) throw new Error("revs");
+ var todo = Object.keys(data.revs).filter(function (k) {
+ var r = app.cars[k];
+ if (!r) return true; /* 상대방이 새로 등록한 차량 */
+ return !!r.rev && !r.dirty && r.rev !== data.revs[k]; /* 내 미저장 변경은 보호 */
+ });
+ return Promise.all(todo.map(function (k) {
+ return fetchCar(k).then(function (d) {
+ if (d && d.ok && d.items && d.items.length) { applyRemote(k, d); return k; }
+ });
+ }));
+ })
+ .then(function (done) {
+ done = (done || []).filter(Boolean);
+ if (done.length) {
+ persist(); syncInputs(); render();
+ setStatus("상대방 변경 반영: " + done.join(", ") + " (" + new Date().toLocaleTimeString("ko-KR", { hour12: false }) + ")", "ok");
+ }
+ })
+ .catch(function () {})
+ .then(function () { polling = false; });
 }
 function copyExcelLink() {
  if (!sheetConfigOk(false)) return;
@@ -679,8 +748,8 @@ function bulkDeleteParts() {
 function resetSample() {
  if (!confirm("05노7580 샘플로 복원합니다. 이 차량의 현재 데이터(입출고 포함)가 샘플로 대체됩니다. 계속할까요?")) return;
  var old = app.cars["05노7580"]; var s = buildSampleRecord();
- if (old) { s.pendingOldCarNo = ""; }
- app.cars["05노7580"] = s; app.activeCarNo = "05노7580"; syncInputs(); persist(); render();
+ if (old) { s.pendingOldCarNo = ""; s.rev = old.rev || ""; }
+ app.cars["05노7580"] = s; app.activeCarNo = "05노7580"; syncInputs(); render(); changed("05노7580");
 }
 /* ---------- 병합/일괄 등록 ---------- */
 function mergeItems(r, list, fileRef) {
@@ -947,7 +1016,7 @@ function importFile(file) {
  addLog("파일 불러오기: " + file.name + " (" + r.items.length + "개 품목)", k);
  });
  if (!groups[app.activeCarNo]) app.activeCarNo = keys[0];
- syncInputs(); persist(); render(); keys.forEach(scheduleAutoSync);
+ syncInputs(); render(); keys.forEach(function (k) { changed(k); });
  }).catch(function () { alert("파일을 읽는 중 오류가 발생했습니다."); });
 }
 function detailRows(carNo) {
@@ -1050,6 +1119,9 @@ document.addEventListener("DOMContentLoaded", function () {
  $("btnPushSheet").addEventListener("click", function () { persist(); pushToSheet(app.activeCarNo, false); });
  $("btnPullSheet").addEventListener("click", pullFromSheet);
  $("btnCopyExcelLink").addEventListener("click", copyExcelLink);
+ setInterval(pollSheet, POLL_MS);
+ document.addEventListener("visibilitychange", function () { if (!document.hidden) pollSheet(); });
+ setTimeout(pollSheet, 1500);
  $("sheetWebAppUrl").addEventListener("change", function (e) { app.sheetUrl = e.target.value.trim(); persist(); });
  $("sheetToken").addEventListener("change", function (e) { app.token = e.target.value.trim(); persist(); });
  $("autoSync").addEventListener("change", function (e) {
