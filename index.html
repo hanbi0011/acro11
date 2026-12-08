@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>부품 입출고 관리 시스템</title>
+  <title>부품 입출고 관리 시스템 (사진 자동 기록)</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -95,6 +95,53 @@
     }
     textarea { min-height: 110px; font-family: monospace; }
 
+    .photo-drop {
+      border: 2px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 14px;
+      background: #f8fafc;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .photo-gallery {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .photo-card {
+      width: 148px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px;
+      background: #ffffff;
+      cursor: pointer;
+    }
+    .photo-card img {
+      width: 100%;
+      height: 92px;
+      object-fit: cover;
+      border-radius: 6px;
+      display: block;
+    }
+    .photo-caption {
+      font-size: 11px;
+      color: #374151;
+      margin-top: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 600;
+    }
+    .photo-sub {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td {
@@ -109,6 +156,15 @@
 
     .ko-name { font-weight: 700; color: #111827; }
     .en-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .thumb-mini {
+      width: 36px;
+      height: 28px;
+      object-fit: cover;
+      border-radius: 4px;
+      vertical-align: middle;
+      margin-right: 6px;
+      border: 1px solid var(--border);
+    }
 
     .badge {
       display: inline-block;
@@ -133,6 +189,34 @@
     .log-item { padding: 5px 0; border-bottom: 1px dashed #e5e7eb; }
     .log-item:last-child { border-bottom: none; }
     .hidden { display: none; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 999;
+    }
+    .modal-backdrop.hidden { display: none; }
+    .modal-box {
+      background: #ffffff;
+      border-radius: 12px;
+      max-width: 720px;
+      width: 100%;
+      padding: 16px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+    }
+    .modal-box img {
+      max-width: 100%;
+      max-height: 70vh;
+      object-fit: contain;
+      display: block;
+      margin: 10px auto;
+      border-radius: 8px;
+    }
   </style>
 </head>
 <body>
@@ -140,7 +224,7 @@
     <div class="header">
       <div>
         <h1>부품 입출고 관리 시스템</h1>
-        <div class="sub">견적서 품목 자동 한글 변환 · 입고/출고 수량 및 금액 관리</div>
+        <div class="sub">견적서 품목 자동 한글 변환 · 사진 자동 기록 · 입고/출고 금액 관리</div>
       </div>
       <div class="btn-group">
         <button id="btnToggleParser" type="button">견적 텍스트 일괄 등록</button>
@@ -207,6 +291,22 @@
     </div>
 
     <div class="panel">
+      <h2>견적서 / 입고 · 출고 사진 첨부 (선택 시 자동 기록)</h2>
+      <div id="photoDropZone" class="photo-drop">
+        <div>
+          <div style="font-weight: 700; font-size: 13px;">견적서 사진이나 부품 사진을 선택·드래그·붙여넣기(Ctrl+V)하세요</div>
+          <div class="sub">첨부 즉시 갤러리와 입출고 이력 로그에 날짜·시간·차량번호가 자동 기록됩니다.</div>
+        </div>
+        <div class="btn-group">
+          <input id="photoFileInput" type="file" accept="image/*" multiple style="display: none;" />
+          <input id="itemPhotoInput" type="file" accept="image/*" style="display: none;" />
+          <button id="btnSelectPhotos" class="primary" type="button">사진 첨부</button>
+        </div>
+      </div>
+      <div id="photoGallery" class="photo-gallery"></div>
+    </div>
+
+    <div class="panel">
       <h2>부품 입출고 내역</h2>
       <div class="table-wrap">
         <table>
@@ -222,7 +322,7 @@
               <th class="num">현재고</th>
               <th class="num">입고금액</th>
               <th class="num">출고금액</th>
-              <th class="center">입출고 / 한글수정</th>
+              <th class="center">입출고 / 사진 / 한글수정</th>
             </tr>
           </thead>
           <tbody id="partTableBody"></tbody>
@@ -236,9 +336,21 @@
     </div>
   </div>
 
+  <div id="photoModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <strong id="modalTitle">첨부 사진 보기</strong>
+        <button id="btnCloseModal" class="small" type="button">닫기</button>
+      </div>
+      <img id="modalImg" src="" alt="첨부 사진" />
+      <div id="modalMeta" class="sub"></div>
+    </div>
+  </div>
+
   <script>
     (function () {
-      var STORAGE_KEY = "acro_parts_io_clean_v1";
+      var STORAGE_KEY = "acro_parts_io_photo_v1";
+      var pendingItemIdForPhoto = null;
 
       var EXACT_DICT = {
         "ALLOY WHEEL": "알로이 휠",
@@ -404,7 +516,9 @@
             price: x.price,
             quoteQty: x.quoteQty,
             inQty: 0,
-            outQty: 0
+            outQty: 0,
+            photoUrl: "",
+            photoName: ""
           });
         }
         return {
@@ -416,6 +530,7 @@
           },
           customDict: {},
           items: list,
+          photos: [],
           logs: ["시스템 초기화: 05노7580 견적서 품목 9건 로드 완료"]
         };
       }
@@ -425,9 +540,10 @@
           var raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             var parsed = JSON.parse(raw);
-            if (parsed && parsed.items && parsed.items.length >= 0) {
+            if (parsed && parsed.items) {
               parsed.customDict = parsed.customDict || {};
               parsed.meta = parsed.meta || buildSampleState().meta;
+              parsed.photos = parsed.photos || [];
               parsed.logs = parsed.logs || [];
               return parsed;
             }
@@ -447,13 +563,19 @@
         };
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (e) {}
+        } catch (e) {
+          addLog("용량 한도로 일부 사진은 현재 화면 세션에만 유지됩니다.");
+        }
+      }
+
+      function nowTimeStr() {
+        return new Date().toLocaleString("ko-KR", { hour12: false });
       }
 
       function addLog(msg) {
         var now = new Date().toLocaleTimeString("ko-KR", { hour12: false });
         state.logs.unshift("[" + now + "] " + msg);
-        if (state.logs.length > 100) state.logs.pop();
+        if (state.logs.length > 150) state.logs.pop();
       }
 
       function fmt(n) {
@@ -469,11 +591,11 @@
         var out = "";
         for (var i = 0; i < str.length; i++) {
           var ch = str.charAt(i);
-          if (ch === "&") out += "&";
-          else if (ch === "<") out += "<";
-          else if (ch === ">") out += ">";
-          else if (ch === '"') out += """;
-          else if (ch === "'") out += "'";
+          if (ch === "&") out += "&amp;";
+          else if (ch === "<") out += "&lt;";
+          else if (ch === ">") out += "&gt;";
+          else if (ch === '"') out += "&quot;";
+          else if (ch === "'") out += "&#39;";
           else out += ch;
         }
         return out;
@@ -484,6 +606,71 @@
           if (state.items[i].id === id) return state.items[i];
         }
         return null;
+      }
+
+      function findPhotoById(pid) {
+        for (var i = 0; i < state.photos.length; i++) {
+          if (state.photos[i].id === pid) return state.photos[i];
+        }
+        return null;
+      }
+
+      function openPhotoModal(title, url, meta) {
+        if (!url) return;
+        document.getElementById("modalTitle").textContent = title || "첨부 사진";
+        document.getElementById("modalImg").src = url;
+        document.getElementById("modalMeta").textContent = meta || "";
+        document.getElementById("photoModal").className = "modal-backdrop";
+      }
+
+      function closePhotoModal() {
+        document.getElementById("photoModal").className = "modal-backdrop hidden";
+        document.getElementById("modalImg").src = "";
+      }
+
+      function recordImageFile(file, targetItemId) {
+        if (!file || !file.type || file.type.indexOf("image/") !== 0) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          var dataUrl = ev.target.result;
+          var carNo = document.getElementById("carNo").value.trim() || "미지정차량";
+          var fileName = file.name || "붙여넣기_사진.png";
+          var stamp = nowTimeStr();
+
+          var photoRecord = {
+            id: new Date().getTime() + Math.floor(Math.random() * 1000),
+            name: fileName,
+            url: dataUrl,
+            carNo: carNo,
+            time: stamp,
+            partLabel: ""
+          };
+
+          if (targetItemId) {
+            var item = findItemById(targetItemId);
+            if (item) {
+              item.photoUrl = dataUrl;
+              item.photoName = fileName;
+              photoRecord.partLabel = item.koName + " [" + item.code + "]";
+              addLog("사진 자동기록 | " + carNo + " | " + item.koName + " (" + fileName + ")");
+            }
+          } else {
+            addLog("사진 자동기록 | " + carNo + " | 첨부파일: " + fileName);
+          }
+
+          state.photos.unshift(photoRecord);
+          if (state.photos.length > 40) state.photos.pop();
+          saveState();
+          render();
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function handlePhotoFiles(fileList, targetItemId) {
+        if (!fileList || !fileList.length) return;
+        for (var i = 0; i < fileList.length; i++) {
+          recordImageFile(fileList[i], targetItemId || null);
+        }
       }
 
       function toggleParser() {
@@ -611,7 +798,9 @@
               price: price,
               quoteQty: qty,
               inQty: 0,
-              outQty: 0
+              outQty: 0,
+              photoUrl: "",
+              photoName: ""
             });
           }
         }
@@ -633,7 +822,7 @@
 
       function exportCSV() {
         var carNo = document.getElementById("carNo").value.trim();
-        var header = ["차량번호", "품번", "한글부품명", "원문부품명", "단가", "견적수량", "입고수량", "출고수량", "현재고", "입고금액", "출고금액"];
+        var header = ["차량번호", "품번", "한글부품명", "원문부품명", "단가", "견적수량", "입고수량", "출고수량", "현재고", "입고금액", "출고금액", "첨부사진명"];
         var lines = [header.map(csvQuote).join(",")];
 
         for (var i = 0; i < state.items.length; i++) {
@@ -650,7 +839,8 @@
             item.outQty,
             stock,
             item.price * item.inQty,
-            item.price * item.outQty
+            item.price * item.outQty,
+            item.photoName || ""
           ];
           lines.push(row.map(csvQuote).join(","));
         }
@@ -675,6 +865,28 @@
         document.getElementById("vendor").value = state.meta.vendor;
         saveState();
         render();
+      }
+
+      function renderPhotos() {
+        var gallery = document.getElementById("photoGallery");
+        if (!gallery) return;
+        if (!state.photos || state.photos.length === 0) {
+          gallery.innerHTML = '<div class="sub">아직 자동 기록된 사진이 없습니다. 견적서나 부품 사진을 첨부해 보세요.</div>';
+          return;
+        }
+        var html = "";
+        for (var i = 0; i < state.photos.length; i++) {
+          var p = state.photos[i];
+          var extra = p.partLabel ? " · " + p.partLabel : "";
+          html +=
+            '<div class="photo-card" data-photo-id="' + p.id + '">' +
+              '<img src="' + p.url + '" alt="' + escapeHtml(p.name) + '" />' +
+              '<div class="photo-caption">' + escapeHtml(p.name) + "</div>" +
+              '<div class="photo-sub">' + escapeHtml(p.carNo + extra) + "</div>" +
+              '<div class="photo-sub">' + escapeHtml(p.time) + "</div>" +
+            "</div>";
+        }
+        gallery.innerHTML = html;
       }
 
       function render() {
@@ -704,13 +916,20 @@
             badge = '<span class="badge b-in">재고보유 (' + stock + ")</span>";
           }
 
+          var thumbHtml = item.photoUrl
+            ? '<img class="thumb-mini" src="' + item.photoUrl + '" alt="부품사진" />'
+            : "";
+
           var tr = document.createElement("tr");
           tr.innerHTML =
             "<td>" + badge + "</td>" +
             "<td><strong>" + escapeHtml(item.code) + "</strong></td>" +
             "<td>" +
-              '<div class="ko-name">' + escapeHtml(item.koName) + "</div>" +
-              '<div class="en-sub">' + escapeHtml(item.rawName) + "</div>" +
+              thumbHtml +
+              '<span style="display:inline-block;vertical-align:middle;">' +
+                '<div class="ko-name">' + escapeHtml(item.koName) + "</div>" +
+                '<div class="en-sub">' + escapeHtml(item.rawName) + "</div>" +
+              "</span>" +
             "</td>" +
             '<td class="num">' + fmt(item.price * m) + "</td>" +
             '<td class="num">' + item.quoteQty + "</td>" +
@@ -722,6 +941,7 @@
             '<td class="center">' +
               '<button class="btn small primary" type="button" data-action="in" data-id="' + item.id + '">입고</button> ' +
               '<button class="btn small warn" type="button" data-action="out" data-id="' + item.id + '">출고</button> ' +
+              '<button class="btn small" type="button" data-action="photo" data-id="' + item.id + '">사진첨부</button> ' +
               '<button class="btn small" type="button" data-action="edit" data-id="' + item.id + '">한글수정</button>' +
             "</td>";
           tbody.appendChild(tr);
@@ -731,6 +951,8 @@
         document.getElementById("kpiInAmt").textContent = fmt(inTotal);
         document.getElementById("kpiOutAmt").textContent = fmt(outTotal);
         document.getElementById("kpiStockAmt").textContent = fmt(inTotal - outTotal);
+
+        renderPhotos();
 
         var logEl = document.getElementById("logList");
         if (!state.logs || state.logs.length === 0) {
@@ -758,6 +980,68 @@
         document.getElementById("btnParseAppend").addEventListener("click", function () { parseQuoteText(true); });
         document.getElementById("vatMode").addEventListener("change", render);
 
+        document.getElementById("btnSelectPhotos").addEventListener("click", function () {
+          pendingItemIdForPhoto = null;
+          document.getElementById("photoFileInput").click();
+        });
+
+        document.getElementById("photoFileInput").addEventListener("change", function (e) {
+          handlePhotoFiles(e.target.files, null);
+          e.target.value = "";
+        });
+
+        document.getElementById("itemPhotoInput").addEventListener("change", function (e) {
+          handlePhotoFiles(e.target.files, pendingItemIdForPhoto);
+          pendingItemIdForPhoto = null;
+          e.target.value = "";
+        });
+
+        var dropZone = document.getElementById("photoDropZone");
+        dropZone.addEventListener("dragover", function (e) {
+          e.preventDefault();
+          dropZone.style.borderColor = "#2563eb";
+        });
+        dropZone.addEventListener("dragleave", function () {
+          dropZone.style.borderColor = "#cbd5e1";
+        });
+        dropZone.addEventListener("drop", function (e) {
+          e.preventDefault();
+          dropZone.style.borderColor = "#cbd5e1";
+          if (e.dataTransfer && e.dataTransfer.files) {
+            handlePhotoFiles(e.dataTransfer.files, null);
+          }
+        });
+
+        document.addEventListener("paste", function (e) {
+          if (!e.clipboardData || !e.clipboardData.items) return;
+          var items = e.clipboardData.items;
+          for (var i = 0; i < items.length; i++) {
+            if (items[i].type && items[i].type.indexOf("image/") === 0) {
+              var blobFile = items[i].getAsFile();
+              if (blobFile) recordImageFile(blobFile, null);
+            }
+          }
+        });
+
+        document.getElementById("photoGallery").addEventListener("click", function (e) {
+          var node = e.target;
+          while (node && node !== this) {
+            if (node.getAttribute && node.getAttribute("data-photo-id")) {
+              var p = findPhotoById(Number(node.getAttribute("data-photo-id")));
+              if (p) {
+                openPhotoModal(p.name, p.url, p.carNo + (p.partLabel ? " · " + p.partLabel : "") + " (" + p.time + ")");
+              }
+              break;
+            }
+            node = node.parentNode;
+          }
+        });
+
+        document.getElementById("btnCloseModal").addEventListener("click", closePhotoModal);
+        document.getElementById("photoModal").addEventListener("click", function (e) {
+          if (e.target === this) closePhotoModal();
+        });
+
         var metaIds = ["carNo", "carModel", "quoteNo", "vendor"];
         for (var i = 0; i < metaIds.length; i++) {
           document.getElementById(metaIds[i]).addEventListener("change", saveState);
@@ -771,6 +1055,10 @@
               var id = Number(target.getAttribute("data-id"));
               if (action === "in") handleIn(id);
               else if (action === "out") handleOut(id);
+              else if (action === "photo") {
+                pendingItemIdForPhoto = id;
+                document.getElementById("itemPhotoInput").click();
+              }
               else if (action === "edit") editKoName(id);
               break;
             }
