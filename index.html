@@ -193,9 +193,11 @@
       </div>
 
       <div id="parserBox" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);">
-        <label>견적서 항목 붙여넣기 (형식: 부품명 | 품번 | 수량 | 단가 — 영문 명칭을 넣어도 자동 한글 변환됩니다)</label>
+        <label>견적서 항목 붙여넣기 (형식: 부품명 | 품번 | 수량 | 단가 — 영문 명칭·약어도 자동 한글 변환됩니다)</label>
         <textarea id="rawQuoteInput" placeholder="ALLOY WHEEL	PSA98281860XY	1	553100
-WING MOULDING	PSA98257365XT	1	180100"></textarea>
+W/STRIP	PSA98000001	1	45000
+C/MEMBER	PSA98000002	1	210000
+GARNISH	PSA98000003	1	85000"></textarea>
         <div style="margin-top: 8px; display: flex; gap: 8px;">
           <button class="primary" onclick="parseQuoteText()">항목 불러오기 (기존 목록 교체)</button>
           <button onclick="parseQuoteText(true)">기존 목록에 추가</button>
@@ -234,9 +236,8 @@ WING MOULDING	PSA98257365XT	1	180100"></textarea>
   </div>
 
   <script>
-    const STORAGE_KEY = 'acro_parts_io_ko_v1';
+    const STORAGE_KEY = 'acro_parts_io_ko_v2';
 
-    // 자동차 정비·외장 부품 한글 사전 (정확 일치 우선, 이후 단어/토큰 기반 자동 번역)
     const EXACT_DICT = {
       'ALLOY WHEEL': '알로이 휠',
       'WHEEL': '휠',
@@ -250,6 +251,15 @@ WING MOULDING	PSA98257365XT	1	180100"></textarea>
       'BUMPER SKIRT': '범퍼 스커트',
       'ASSEMBLY VALVE': '밸브 어셈블리',
       'VALVE ASSY': '밸브 어셈블리',
+      'W/STRIP': '웨더스트립',
+      'WSTRIP': '웨더스트립',
+      'WEATHERSTRIP': '웨더스트립',
+      'WEATHER STRIP': '웨더스트립',
+      'C/MEMBER': '크로스멤버',
+      'CMEMBER': '크로스멤버',
+      'CROSS MEMBER': '크로스멤버',
+      'CROSSMEMBER': '크로스멤버',
+      'GARNISH': '가니쉬',
       'HEADLAMP': '헤드램프',
       'HEADLIGHT': '헤드라이트',
       'TAILLAMP': '테일램프',
@@ -284,6 +294,17 @@ WING MOULDING	PSA98257365XT	1	180100"></textarea>
       'ASSEMBLY': '어셈블리',
       'ASSY': '어셈블리',
       'VALVE': '밸브',
+      'W/STRIP': '웨더스트립',
+      'WSTRIP': '웨더스트립',
+      'WEATHERSTRIP': '웨더스트립',
+      'WEATHER': '웨더',
+      'STRIP': '스트립',
+      'C/MEMBER': '크로스멤버',
+      'CMEMBER': '크로스멤버',
+      'CROSS': '크로스',
+      'MEMBER': '멤버',
+      'CROSSMEMBER': '크로스멤버',
+      'GARNISH': '가니쉬',
       'LAMP': '램프',
       'LIGHT': '라이트',
       'HEAD': '헤드',
@@ -310,14 +331,18 @@ WING MOULDING	PSA98257365XT	1	180100"></textarea>
       const cleaned = String(rawName || '').trim().replace(/\s+/g, ' ');
       if (!cleaned) return '미지정 부품';
 
-      // 이미 한글이 포함되어 있으면 그대로 반환
       if (/[가-힣]/.test(cleaned)) return cleaned;
 
       const upper = cleaned.toUpperCase();
       if (customDict[upper]) return customDict[upper];
       if (EXACT_DICT[upper]) return EXACT_DICT[upper];
 
-      const tokens = upper.split(/[\s/_-]+/).filter(Boolean);
+      // W/STRIP, C/MEMBER 같은 슬래시 약어를 먼저 치환한 뒤 공백/하이픈/언더스코어 단위로 분리
+      const preNormalized = upper
+        .replace(/\bW\s*\/\s*STRIP\b/g, '웨더스트립')
+        .replace(/\bC\s*\/\s*MEMBER\b/g, '크로스멤버');
+
+      const tokens = preNormalized.split(/[\s_-]+/).filter(Boolean);
       const mapped = tokens.map(tok => customDict[tok] || WORD_DICT[tok] || tok);
       return mapped.join(' ');
     }
@@ -367,7 +392,7 @@ WING MOULDING	PSA98257365XT	1	180100"></textarea>
           parsed.customDict = parsed.customDict || {};
           parsed.items = (parsed.items || []).map(it => ({
             ...it,
-            koName: it.koName || toKoreanPartName(it.rawName, parsed.customDict)
+            koName: toKoreanPartName(it.rawName, parsed.customDict)
           }));
           return parsed;
         }
