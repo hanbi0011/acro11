@@ -336,7 +336,7 @@ var SAMPLE_RAW_ITEMS = [
 var uidSeq = 0;
 function uid() { uidSeq++; return Date.now().toString(36) + uidSeq.toString(36) + Math.random().toString(36).slice(2, 6); }
 function newItem(o) {
-  return { id: uid(), code: o.code || "", rawName: o.rawName || "", koName: o.koName || toKoreanPartName(o.rawName, app.customDict),
+  return { id: uid(), code: o.code || "", rawName: o.rawName || "", koName: o.koName || toKoreanPartName(o.rawName, (typeof app === "object" && app) ? app.customDict : {}),
     price: Number(o.price) || 0, quoteQty: (o.quoteQty === undefined || !isFinite(o.quoteQty)) ? 1 : Number(o.quoteQty),
     inQty: Number(o.inQty) || 0, outQty: Number(o.outQty) || 0, fileId: o.fileId || "", fileName: o.fileName || "", fileKind: o.fileKind || "" };
 }
