@@ -1456,4 +1456,277 @@ W/STRIP	PSA98000001	1	45000"></textarea>
 
       function resetSample() {
         app.activeCarNo = "05노7580";
-        app
+        app.cars["05노7580"] = {
+          meta: {
+            carNo: "05노7580",
+            carModel: "e-2008 GT",
+            quoteNo: "RVO261127004",
+            vendor: "(주)비전오토모빌 대전 서비스"
+          },
+          items: buildSampleItems(),
+          files: [],
+          logs: ["시스템 초기화: 05노7580 견적서 품목 9건 로드 완료"]
+        };
+        syncInputs();
+        saveApp();
+        render();
+      }
+
+      function renderFiles() {
+        var gallery = document.getElementById("fileGallery");
+        var files = getCurrentCarRecord().files || [];
+        if (!gallery) return;
+        if (files.length === 0) {
+          gallery.innerHTML = '<div class="sub">첨부된 파일이 없습니다. PDF 견적서, 사진 또는 문서를 첨부해 보세요.</div>';
+          return;
+        }
+        var html = "";
+        for (var i = 0; i < files.length; i++) {
+          var f = files[i];
+          var extra = f.partLabel ? " · " + f.partLabel : "";
+          var previewHtml = "";
+          if (f.kind === "image") {
+            previewHtml = '<img src="' + f.url + '" alt="' + escapeHtml(f.name) + '" />';
+          } else if (f.kind === "pdf") {
+            previewHtml = '<div class="doc-box pdf"><span>PDF</span><span style="font-size:10px;">문서 보기</span></div>';
+          } else {
+            previewHtml = '<div class="doc-box"><span>' + escapeHtml(f.ext || "FILE") + '</span><span style="font-size:10px;">파일 보기</span></div>';
+          }
+
+          html +=
+            '<div class="file-card">' +
+              '<div class="file-card-click" data-file-id="' + f.id + '">' +
+                previewHtml +
+                '<div class="file-caption">' + escapeHtml(f.name) + "</div>" +
+                '<div class="file-sub">' + escapeHtml(f.carNo + extra) + "</div>" +
+                '<div class="file-sub">' + escapeHtml((f.sizeText || "") + " · " + (f.time || "")) + "</div>" +
+              "</div>" +
+              '<div class="file-actions">' +
+                '<button class="small danger" type="button" data-remove-file-id="' + f.id + '">삭제</button>' +
+              "</div>" +
+            "</div>";
+        }
+        gallery.innerHTML = html;
+      }
+
+      function render() {
+        var rec = getCurrentCarRecord();
+        var items = rec.items || [];
+        var m = mult();
+        var tbody = document.getElementById("partTableBody");
+        tbody.innerHTML = "";
+
+        var quoteTotal = 0;
+        var inTotal = 0;
+        var outTotal = 0;
+
+        for (var i = 0; i < items.length; i++) {
+          var item = items[i];
+          var stock = item.inQty - item.outQty;
+          var qAmt = item.price * item.quoteQty * m;
+          var iAmt = item.price * item.inQty * m;
+          var oAmt = item.price * item.outQty * m;
+
+          quoteTotal += qAmt;
+          inTotal += iAmt;
+          outTotal += oAmt;
+
+          var badge = '<span class="badge b-wait">입고대기</span>';
+          if (item.inQty > 0 && stock === 0 && item.outQty > 0) {
+            badge = '<span class="badge b-out">출고완료</span>';
+          } else if (stock > 0) {
+            badge = '<span class="badge b-in">재고보유 (' + stock + ")</span>";
+          }
+
+          var attachBadge = "";
+          if (item.fileUrl) {
+            if (item.fileKind === "image") {
+              attachBadge = '<img class="thumb-mini" src="' + item.fileUrl + '" alt="첨부이미지" />';
+            } else {
+              attachBadge = '<span class="file-tag-mini">' + escapeHtml(fileExtLabel(item.fileName)) + "</span>";
+            }
+          }
+
+          var tr = document.createElement("tr");
+          tr.innerHTML =
+            "<td>" + badge + "</td>" +
+            "<td><strong>" + escapeHtml(item.code) + "</strong></td>" +
+            "<td>" +
+              attachBadge +
+              '<span style="display:inline-block;vertical-align:middle;">' +
+                '<div class="ko-name">' + escapeHtml(item.koName) + "</div>" +
+                '<div class="en-sub">' + escapeHtml(item.rawName) + "</div>" +
+              "</span>" +
+            "</td>" +
+            '<td class="num">' + fmt(item.price * m) + "</td>" +
+            '<td class="num">' + item.quoteQty + "</td>" +
+            '<td class="num">' + item.inQty + "</td>" +
+            '<td class="num">' + item.outQty + "</td>" +
+            '<td class="num"><strong>' + stock + "</strong></td>" +
+            '<td class="num">' + fmt(iAmt) + "</td>" +
+            '<td class="num">' + fmt(oAmt) + "</td>" +
+            '<td class="center">' +
+              '<button class="btn small primary" type="button" data-action="in" data-id="' + item.id + '">입고</button> ' +
+              '<button class="btn small warn" type="button" data-action="out" data-id="' + item.id + '">출고</button> ' +
+              '<button class="btn small" type="button" data-action="file" data-id="' + item.id + '">파일첨부</button> ' +
+              '<button class="btn small" type="button" data-action="edit" data-id="' + item.id + '">한글수정</button>' +
+            "</td>";
+          tbody.appendChild(tr);
+        }
+
+        document.getElementById("kpiQuoteAmt").textContent = fmt(quoteTotal);
+        document.getElementById("kpiInAmt").textContent = fmt(inTotal);
+        document.getElementById("kpiOutAmt").textContent = fmt(outTotal);
+        document.getElementById("kpiStockAmt").textContent = fmt(inTotal - outTotal);
+
+        renderFiles();
+
+        var logEl = document.getElementById("logList");
+        var logs = rec.logs || [];
+        if (logs.length === 0) {
+          logEl.innerHTML = "기록 없음";
+        } else {
+          var logHtml = "";
+          for (var j = 0; j < logs.length; j++) {
+            logHtml += '<div class="log-item">' + escapeHtml(logs[j]) + "</div>";
+          }
+          logEl.innerHTML = logHtml;
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", function () {
+        syncInputs();
+
+        document.getElementById("savedCarSelect").addEventListener("change", function (e) {
+          switchToCar(e.target.value);
+        });
+        document.getElementById("btnSaveCarNow").addEventListener("click", function () {
+          saveApp();
+          addLog("현재 차량(" + app.activeCarNo + ") 내역 저장 완료");
+          saveApp();
+          syncInputs();
+          render();
+        });
+        document.getElementById("btnPushSheet").addEventListener("click", pushToSheet);
+        document.getElementById("btnPullSheet").addEventListener("click", pullFromSheet);
+
+        document.getElementById("btnToggleParser").addEventListener("click", toggleParser);
+        document.getElementById("btnRetranslate").addEventListener("click", retranslateAll);
+        document.getElementById("btnImportExcel").addEventListener("click", function () {
+          document.getElementById("excelImportInput").click();
+        });
+        document.getElementById("excelImportInput").addEventListener("change", function (e) {
+          if (e.target.files && e.target.files[0]) {
+            importExcelFile(e.target.files[0]);
+          }
+          e.target.value = "";
+        });
+        document.getElementById("btnExportExcel").addEventListener("click", exportExcel);
+        document.getElementById("btnExportCsv").addEventListener("click", exportCSV);
+        document.getElementById("btnResetSample").addEventListener("click", resetSample);
+        document.getElementById("btnParseReplace").addEventListener("click", function () { parseQuoteText(false); });
+        document.getElementById("btnParseAppend").addEventListener("click", function () { parseQuoteText(true); });
+        document.getElementById("vatMode").addEventListener("change", render);
+
+        document.getElementById("btnSelectFiles").addEventListener("click", function () {
+          pendingItemIdForFile = null;
+          document.getElementById("anyFileInput").click();
+        });
+
+        document.getElementById("anyFileInput").addEventListener("change", function (e) {
+          handleAnyFiles(e.target.files, null);
+          e.target.value = "";
+        });
+
+        document.getElementById("itemAnyFileInput").addEventListener("change", function (e) {
+          handleAnyFiles(e.target.files, pendingItemIdForFile);
+          pendingItemIdForFile = null;
+          e.target.value = "";
+        });
+
+        var dropZone = document.getElementById("fileDropZone");
+        dropZone.addEventListener("dragover", function (e) {
+          e.preventDefault();
+          dropZone.style.borderColor = "#2563eb";
+        });
+        dropZone.addEventListener("dragleave", function () {
+          dropZone.style.borderColor = "#cbd5e1";
+        });
+        dropZone.addEventListener("drop", function (e) {
+          e.preventDefault();
+          dropZone.style.borderColor = "#cbd5e1";
+          if (e.dataTransfer && e.dataTransfer.files) {
+            handleAnyFiles(e.dataTransfer.files, null);
+          }
+        });
+
+        document.addEventListener("paste", function (e) {
+          if (!e.clipboardData || !e.clipboardData.items) return;
+          var items = e.clipboardData.items;
+          for (var i = 0; i < items.length; i++) {
+            if (items[i].kind === "file") {
+              var blobFile = items[i].getAsFile();
+              if (blobFile) recordAnyFile(blobFile, null);
+            }
+          }
+        });
+
+        document.getElementById("fileGallery").addEventListener("click", function (e) {
+          var node = e.target;
+          while (node && node !== this) {
+            if (node.getAttribute && node.getAttribute("data-remove-file-id")) {
+              removeFileById(Number(node.getAttribute("data-remove-file-id")));
+              return;
+            }
+            node = node.parentNode;
+          }
+          node = e.target;
+          while (node && node !== this) {
+            if (node.getAttribute && node.getAttribute("data-file-id")) {
+              var f = findFileById(Number(node.getAttribute("data-file-id")));
+              if (f) openFileModal(f);
+              break;
+            }
+            node = node.parentNode;
+          }
+        });
+
+        document.getElementById("btnCloseModal").addEventListener("click", closeFileModal);
+        document.getElementById("fileModal").addEventListener("click", function (e) {
+          if (e.target === this) closeFileModal();
+        });
+
+        var metaIds = ["carNo", "carModel", "quoteNo", "vendor"];
+        for (var i = 0; i < metaIds.length; i++) {
+          document.getElementById(metaIds[i]).addEventListener("change", function () {
+            saveApp();
+            syncInputs();
+          });
+        }
+        document.getElementById("sheetWebAppUrl").addEventListener("change", saveApp);
+
+        document.getElementById("partTableBody").addEventListener("click", function (e) {
+          var target = e.target;
+          while (target && target !== this) {
+            if (target.tagName === "BUTTON" && target.getAttribute("data-action")) {
+              var action = target.getAttribute("data-action");
+              var id = Number(target.getAttribute("data-id"));
+              if (action === "in") handleIn(id);
+              else if (action === "out") handleOut(id);
+              else if (action === "file") {
+                pendingItemIdForFile = id;
+                document.getElementById("itemAnyFileInput").click();
+              }
+              else if (action === "edit") editKoName(id);
+              break;
+            }
+            target = target.parentNode;
+          }
+        });
+
+        render();
+      });
+    })();
+  </script>
+</body>
+</html>
