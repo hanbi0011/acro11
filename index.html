@@ -283,7 +283,7 @@
     <div class="header">
       <div>
         <h1>부품 입출고 관리 시스템</h1>
-        <div class="sub">다중 차량 저장 · PDF 자동 기입 · 파일 카드 삭제 · 구글 시트 &amp; 엑셀 연동</div>
+        <div class="sub">다중 차량 저장 · PDF/도면 자동 기입 · 파일 카드 삭제 · 구글 시트 &amp; 엑셀 연동</div>
       </div>
       <div class="btn-group">
         <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv" style="display: none;" />
@@ -370,11 +370,11 @@ W/STRIP	PSA98000001	1	45000"></textarea>
     </div>
 
     <div class="panel">
-      <h2>견적서(PDF) · 사진 · 모든 파일 첨부 (선택 시 자동 기록 및 표 반영)</h2>
+      <h2>견적서(PDF) · 부품 도면 · 사진 · 모든 파일 첨부 (선택 시 자동 기록 및 표 반영)</h2>
       <div id="fileDropZone" class="file-drop">
         <div>
-          <div style="font-weight: 700; font-size: 13px;">PDF 견적서를 첨부하면 품목·단가·수량이 표에 자동 기입되고, 카드의 [삭제]로 언제든 뺄 수 있습니다</div>
-          <div class="sub">파일 선택·드래그·붙여넣기(Ctrl+V) 지원 · 스캔 PDF면 [견적 텍스트 일괄 등록] 창이 열립니다.</div>
+          <div style="font-weight: 700; font-size: 13px;">견적서 PDF나 부품 도면 PDF를 올리면 표에 자동 등록되고, 카드의 [삭제]로 언제든 뺄 수 있습니다</div>
+          <div class="sub">파일 선택·드래그·붙여넣기(Ctrl+V) 지원 · 도면/비정형 PDF도 참고 부품 행으로 자동 기입됩니다.</div>
         </div>
         <div class="btn-group">
           <input id="anyFileInput" type="file" accept="*/*" multiple style="display: none;" />
@@ -438,7 +438,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
           "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
       }
 
-      var STORAGE_KEY = "acro_parts_io_fleet_v3";
+      var STORAGE_KEY = "acro_parts_io_fleet_v4";
       var pendingItemIdForFile = null;
 
       var EXACT_DICT = {
@@ -846,17 +846,38 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         render();
       }
 
+      function appendFallbackFileItem(rec, fileName, dataUrl, kind, extractedSummary) {
+        var labelText = extractedSummary || (kind === "pdf" ? "PDF 도면/문서" : "첨부파일");
+        var codeBase = (fileName || "DOC").replace(/[^A-Za-z0-9]/g, "").slice(0, 12).toUpperCase() || "DOC-FILE";
+        rec.items.push({
+          id: new Date().getTime() + rec.items.length + Math.floor(Math.random() * 100),
+          code: codeBase,
+          rawName: fileName,
+          koName: labelText + " (" + fileName + ")",
+          price: 0,
+          quoteQty: 1,
+          inQty: 0,
+          outQty: 0,
+          fileUrl: dataUrl,
+          fileName: fileName,
+          fileKind: kind
+        });
+      }
+
       function parseQuoteFromTextLines(lines, fallbackCarNoFromFilename) {
         var fullText = lines.join("\n");
         var carMatch = fullText.match(/\d{2,3}[가-힣]\d{4}/);
         var quoteMatch = fullText.match(/RVO[0-9A-Z]+/i);
         var modelMatch = fullText.match(/e-2008\s*GT/i);
         var vendorMatch = fullText.match(/\(주\)비전오토모빌[^\n]*/);
+        var vinMatch = fullText.match(/[A-HJ-NPR-Z0-9]{17}/);
+        var sectionMatch = fullText.match(/\d{3}\s*-\s*[A-Za-z0-9,\s]+/);
 
-        var detectedCarNo = (carMatch && carMatch[0]) || fallbackCarNoFromFilename || "";
-        var detectedQuoteNo = (quoteMatch && quoteMatch[0]) || "";
+        var detectedCarNo = (carMatch && carMatch[0]) || fallbackCarNoFromFilename || (vinMatch && vinMatch[0].slice(-6)) || "";
+        var detectedQuoteNo = (quoteMatch && quoteMatch[0]) || (vinMatch && vinMatch[0]) || "";
         var detectedModel = (modelMatch && modelMatch[0]) || "";
         var detectedVendor = (vendorMatch && vendorMatch[0].trim()) || "";
+        var detectedSummary = (sectionMatch && sectionMatch[0].trim()) || "";
 
         var items = [];
         var codeRegex = /^(PSA[A-Z0-9]+|[A-Z0-9]{6,})$/i;
@@ -916,13 +937,18 @@ W/STRIP	PSA98000001	1	45000"></textarea>
           carModel: detectedModel,
           quoteNo: detectedQuoteNo,
           vendor: detectedVendor,
+          summary: detectedSummary,
           items: items
         };
       }
 
       function extractPdfAndAutoApply(fileName, dataUrl, fnCarNo) {
+        var activeRec = getCurrentCarRecord();
         if (!window.pdfjsLib || !window.pdfjsLib.getDocument || String(dataUrl).indexOf("base64,") < 0) {
-          showParserBox();
+          appendFallbackFileItem(activeRec, fileName, dataUrl, "pdf", "PDF 첨부");
+          addLog("PDF 자동기입 | " + (activeRec.meta.carNo || app.activeCarNo) + " | " + fileName + " 항목 추가됨");
+          saveApp();
+          render();
           return;
         }
         var binary = atob(dataUrl.split(",")[1]);
@@ -964,18 +990,18 @@ W/STRIP	PSA98000001	1	45000"></textarea>
             if (extracted.quoteNo) rec.meta.quoteNo = extracted.quoteNo;
             if (extracted.vendor) rec.meta.vendor = extracted.vendor;
 
-            var activeRec = getCurrentCarRecord();
+            var targetRec = getCurrentCarRecord();
             if (extracted.items && extracted.items.length > 0) {
               for (var mIdx = 0; mIdx < extracted.items.length; mIdx++) {
                 extracted.items[mIdx].fileUrl = dataUrl;
                 extracted.items[mIdx].fileName = fileName;
                 extracted.items[mIdx].fileKind = "pdf";
               }
-              activeRec.items = extracted.items;
-              addLog("PDF 자동기입 완료 | " + activeRec.meta.carNo + " | " + fileName + " (" + extracted.items.length + "개 품목)");
+              targetRec.items = extracted.items;
+              addLog("PDF 견적 자동기입 완료 | " + targetRec.meta.carNo + " | " + fileName + " (" + extracted.items.length + "개 품목)");
             } else {
-              addLog("PDF 텍스트 미감지(" + fileName + "): 입력창에서 항목을 붙여넣거나 불러오기를 누르세요.");
-              showParserBox();
+              appendFallbackFileItem(targetRec, fileName, dataUrl, "pdf", extracted.summary || "PDF 도면/문서");
+              addLog("PDF 도면/문서 자동기입 | " + targetRec.meta.carNo + " | " + fileName + " 표에 추가됨");
             }
 
             syncInputs();
@@ -983,8 +1009,9 @@ W/STRIP	PSA98000001	1	45000"></textarea>
             render();
           });
         }).catch(function () {
-          addLog("PDF 자동기입 실패(" + fileName + "): 입력창에서 항목을 붙여넣어 주세요.");
-          showParserBox();
+          var rec = getCurrentCarRecord();
+          appendFallbackFileItem(rec, fileName, dataUrl, "pdf", "PDF 도면/문서");
+          addLog("PDF 자동기입 | " + (rec.meta.carNo || app.activeCarNo) + " | " + fileName + " 표에 추가됨");
           saveApp();
           render();
         });
@@ -1058,6 +1085,10 @@ W/STRIP	PSA98000001	1	45000"></textarea>
 
           if (!targetItemId && kind === "pdf") {
             extractPdfAndAutoApply(fileName, dataUrl, fnCarMatch ? fnCarMatch[0] : "");
+          } else if (!targetItemId) {
+            appendFallbackFileItem(rec, fileName, dataUrl, kind, kind === "image" ? "부품 사진" : "첨부 파일");
+            saveApp();
+            render();
           }
         };
         reader.readAsDataURL(file);
@@ -1477,7 +1508,7 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         var files = getCurrentCarRecord().files || [];
         if (!gallery) return;
         if (files.length === 0) {
-          gallery.innerHTML = '<div class="sub">첨부된 파일이 없습니다. PDF 견적서, 사진 또는 문서를 첨부해 보세요.</div>';
+          gallery.innerHTML = '<div class="sub">첨부된 파일이 없습니다. PDF 견적서, 도면, 사진 또는 문서를 첨부해 보세요.</div>';
           return;
         }
         var html = "";
