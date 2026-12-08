@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>부품 입출고 관리 시스템 (자동 기록)</title>
+  <title>부품 입출고 관리 시스템 (다중 차량 · 시트 · 엑셀 연동)</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -24,7 +24,7 @@
       color: var(--text);
       padding: 20px;
     }
-    .container { max-width: 1320px; margin: 0 auto; }
+    .container { max-width: 1340px; margin: 0 auto; }
     .header {
       display: flex;
       flex-wrap: wrap;
@@ -79,6 +79,15 @@
       margin-bottom: 18px;
     }
     .panel h2 { margin: 0 0 12px; font-size: 16px; }
+    .fleet-bar {
+      display: grid;
+      grid-template-columns: minmax(180px, 240px) minmax(240px, 1fr) auto;
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
     .meta-bar {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -257,18 +266,22 @@
       background: #fafafa;
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
   <div class="container">
     <div class="header">
       <div>
         <h1>부품 입출고 관리 시스템</h1>
-        <div class="sub">품목 한글 자동 변환 · 모든 파일/PDF/사진 자동 기록 · 입출고 금액 관리</div>
+        <div class="sub">다중 차량 저장 · 품목 한글 자동 변환 · 파일/PDF 자동 기록 · 구글 시트 &amp; 엑셀 연동</div>
       </div>
       <div class="btn-group">
+        <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv" style="display: none;" />
         <button id="btnToggleParser" type="button">견적 텍스트 일괄 등록</button>
         <button id="btnRetranslate" type="button">전체 한글명 재변환</button>
-        <button id="btnExportCsv" class="success" type="button">CSV 내보내기</button>
+        <button id="btnImportExcel" type="button">엑셀(.xlsx/.csv) 불러오기</button>
+        <button id="btnExportExcel" class="success" type="button">엑셀(.xlsx) 내보내기</button>
+        <button id="btnExportCsv" type="button">CSV 내보내기</button>
         <button id="btnResetSample" type="button">05노7580 샘플 복원</button>
       </div>
     </div>
@@ -293,6 +306,22 @@
     </div>
 
     <div class="panel">
+      <div class="fleet-bar">
+        <div>
+          <label for="savedCarSelect">저장된 차량 전환 (누적 관리)</label>
+          <select id="savedCarSelect"></select>
+        </div>
+        <div>
+          <label for="sheetWebAppUrl">구글 시트 Apps Script 웹앱 URL (선택)</label>
+          <input id="sheetWebAppUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div class="btn-group">
+          <button id="btnSaveCarNow" class="primary" type="button">현재 차량 저장</button>
+          <button id="btnPushSheet" class="success" type="button">시트에 저장</button>
+          <button id="btnPullSheet" type="button">시트에서 불러오기</button>
+        </div>
+      </div>
+
       <div class="meta-bar">
         <div>
           <label for="carNo">차량번호</label>
@@ -320,8 +349,9 @@
       </div>
 
       <div id="parserBox" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb;">
-        <label for="rawQuoteInput">견적서 항목 붙여넣기 (형식: 부품명, 품번, 수량, 단가 순)</label>
-        <textarea id="rawQuoteInput"></textarea>
+        <label for="rawQuoteInput">견적서 항목 붙여넣기 (형식: 부품명, 품번, 수량, 단가 순 — 탭, 콤마, 공백 지원)</label>
+        <textarea id="rawQuoteInput" placeholder="ALLOY WHEEL	PSA98281860XY	1	553100
+W/STRIP	PSA98000001	1	45000"></textarea>
         <div style="margin-top: 8px; display: flex; gap: 8px;">
           <button id="btnParseReplace" class="primary" type="button">항목 불러오기 (기존 목록 교체)</button>
           <button id="btnParseAppend" type="button">기존 목록에 추가</button>
@@ -334,7 +364,7 @@
       <div id="fileDropZone" class="file-drop">
         <div>
           <div style="font-weight: 700; font-size: 13px;">PDF 견적서, 부품 사진, 모든 파일을 선택·드래그·붙여넣기(Ctrl+V)하세요</div>
-          <div class="sub">첨부 즉시 갤러리와 입출고 이력 로그에 파일명·형식·용량·날짜·차량번호가 자동 기록됩니다.</div>
+          <div class="sub">새 차량 견적서 첨부 시 차량번호가 자동 반영되고 차량별 목록이 저장됩니다.</div>
         </div>
         <div class="btn-group">
           <input id="anyFileInput" type="file" accept="*/*" multiple style="display: none;" />
@@ -393,7 +423,7 @@
 
   <script>
     (function () {
-      var STORAGE_KEY = "acro_parts_io_standalone_v1";
+      var STORAGE_KEY = "acro_parts_io_fleet_v1";
       var pendingItemIdForFile = null;
 
       var EXACT_DICT = {
@@ -513,7 +543,7 @@
         return result.join(" ");
       }
 
-      function buildSampleState() {
+      function buildSampleItems() {
         var list = [];
         for (var i = 0; i < SAMPLE_RAW_ITEMS.length; i++) {
           var x = SAMPLE_RAW_ITEMS[i];
@@ -531,57 +561,113 @@
             fileKind: ""
           });
         }
-        return {
+        return list;
+      }
+
+      function buildInitialApp() {
+        var defaultCar = "05노7580";
+        var record = {
           meta: {
-            carNo: "05노7580",
+            carNo: defaultCar,
             carModel: "e-2008 GT",
             quoteNo: "RVO261127004",
             vendor: "(주)비전오토모빌 대전 서비스"
           },
-          customDict: {},
-          items: list,
+          items: buildSampleItems(),
           files: [],
           logs: ["시스템 초기화: 05노7580 견적서 품목 9건 로드 완료"]
         };
+        var cars = {};
+        cars[defaultCar] = JSON.parse(JSON.stringify(record));
+        return {
+          activeCarNo: defaultCar,
+          sheetUrl: "",
+          customDict: {},
+          cars: cars
+        };
       }
 
-      function loadState() {
+      function getCurrentCarRecord() {
+        var carNo = app.activeCarNo || "05노7580";
+        if (!app.cars[carNo]) {
+          app.cars[carNo] = {
+            meta: {
+              carNo: carNo,
+              carModel: "e-2008 GT",
+              quoteNo: "",
+              vendor: "(주)비전오토모빌 대전 서비스"
+            },
+            items: [],
+            files: [],
+            logs: [carNo + " 차량 내역 생성"]
+          };
+        }
+        return app.cars[carNo];
+      }
+
+      function loadApp() {
         try {
           var raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             var parsed = JSON.parse(raw);
-            if (parsed && parsed.items && parsed.items.length > 0) {
+            if (parsed && parsed.cars) {
               parsed.customDict = parsed.customDict || {};
-              parsed.meta = parsed.meta || buildSampleState().meta;
-              parsed.files = parsed.files || [];
-              parsed.logs = parsed.logs || [];
+              parsed.sheetUrl = parsed.sheetUrl || "";
+              parsed.activeCarNo = parsed.activeCarNo || Object.keys(parsed.cars)[0] || "05노7580";
               return parsed;
             }
           }
         } catch (e) {}
-        return buildSampleState();
+        return buildInitialApp();
       }
 
-      var state = loadState();
+      var app = loadApp();
 
-      function syncMetaInputs() {
-        document.getElementById("carNo").value = state.meta.carNo || "";
-        document.getElementById("carModel").value = state.meta.carModel || "";
-        document.getElementById("quoteNo").value = state.meta.quoteNo || "";
-        document.getElementById("vendor").value = state.meta.vendor || "";
+      function syncInputs() {
+        var rec = getCurrentCarRecord();
+        document.getElementById("carNo").value = rec.meta.carNo || app.activeCarNo || "";
+        document.getElementById("carModel").value = rec.meta.carModel || "";
+        document.getElementById("quoteNo").value = rec.meta.quoteNo || "";
+        document.getElementById("vendor").value = rec.meta.vendor || "";
+        document.getElementById("sheetWebAppUrl").value = app.sheetUrl || "";
+
+        var sel = document.getElementById("savedCarSelect");
+        var keys = Object.keys(app.cars);
+        var optHtml = "";
+        for (var i = 0; i < keys.length; i++) {
+          var k = keys[i];
+          var selected = k === app.activeCarNo ? ' selected="selected"' : "";
+          optHtml += '<option value="' + escapeHtml(k) + '"' + selected + ">" + escapeHtml(k) + "</option>";
+        }
+        sel.innerHTML = optHtml;
       }
 
-      function saveState() {
-        state.meta = {
-          carNo: document.getElementById("carNo").value.trim(),
+      function saveApp() {
+        var rec = getCurrentCarRecord();
+        var typedCarNo = document.getElementById("carNo").value.trim() || app.activeCarNo || "05노7580";
+        var prevCarNo = app.activeCarNo;
+
+        rec.meta = {
+          carNo: typedCarNo,
           carModel: document.getElementById("carModel").value.trim(),
           quoteNo: document.getElementById("quoteNo").value.trim(),
           vendor: document.getElementById("vendor").value.trim()
         };
+        app.sheetUrl = document.getElementById("sheetWebAppUrl").value.trim();
+
+        if (typedCarNo !== prevCarNo) {
+          var existingTarget = app.cars[typedCarNo];
+          if (!existingTarget) {
+            app.cars[typedCarNo] = JSON.parse(JSON.stringify(rec));
+            delete app.cars[prevCarNo];
+          }
+          app.activeCarNo = typedCarNo;
+        }
+
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(app));
         } catch (e) {
-          addLog("용량 한도로 일부 첨부 파일은 현재 화면 세션에만 유지됩니다.");
+          addLog("저장 용량 한도로 일부 첨부 파일은 현재 화면 세션에만 유지됩니다.");
         }
       }
 
@@ -590,9 +676,10 @@
       }
 
       function addLog(msg) {
+        var rec = getCurrentCarRecord();
         var now = new Date().toLocaleTimeString("ko-KR", { hour12: false });
-        state.logs.unshift("[" + now + "] " + msg);
-        if (state.logs.length > 200) state.logs.pop();
+        rec.logs.unshift("[" + now + "] " + msg);
+        if (rec.logs.length > 200) rec.logs.pop();
       }
 
       function fmt(n) {
@@ -640,15 +727,17 @@
       }
 
       function findItemById(id) {
-        for (var i = 0; i < state.items.length; i++) {
-          if (state.items[i].id === id) return state.items[i];
+        var items = getCurrentCarRecord().items;
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].id === id) return items[i];
         }
         return null;
       }
 
       function findFileById(fid) {
-        for (var i = 0; i < state.files.length; i++) {
-          if (state.files[i].id === fid) return state.files[i];
+        var files = getCurrentCarRecord().files;
+        for (var i = 0; i < files.length; i++) {
+          if (files[i].id === fid) return files[i];
         }
         return null;
       }
@@ -686,6 +775,36 @@
         document.getElementById("modalPreviewArea").innerHTML = "";
       }
 
+      function showParserBox() {
+        var box = document.getElementById("parserBox");
+        if (!box) return;
+        box.className = "";
+        var ta = document.getElementById("rawQuoteInput");
+        if (ta) ta.focus();
+      }
+
+      function switchToCar(targetCarNo) {
+        if (!targetCarNo) return;
+        saveApp();
+        if (!app.cars[targetCarNo]) {
+          app.cars[targetCarNo] = {
+            meta: {
+              carNo: targetCarNo,
+              carModel: "e-2008 GT",
+              quoteNo: "",
+              vendor: "(주)비전오토모빌 대전 서비스"
+            },
+            items: [],
+            files: [],
+            logs: [targetCarNo + " 차량 기록 시작"]
+          };
+        }
+        app.activeCarNo = targetCarNo;
+        syncInputs();
+        saveApp();
+        render();
+      }
+
       function recordAnyFile(file, targetItemId) {
         if (!file) return;
         var reader = new FileReader();
@@ -693,12 +812,31 @@
           var dataUrl = ev.target.result;
           var fileName = file.name || "첨부파일";
           var fnCarMatch = fileName.match(/\d{2,3}[가-힣]\d{4}/);
-          var carNo = (fnCarMatch && fnCarMatch[0]) || document.getElementById("carNo").value.trim() || "미지정차량";
-          if (fnCarMatch && fnCarMatch[0]) {
-            state.meta.carNo = fnCarMatch[0];
-            syncMetaInputs();
+          var currentCar = getCurrentCarRecord().meta.carNo || app.activeCarNo || "05노7580";
+
+          if (!targetItemId && fnCarMatch && fnCarMatch[0] && fnCarMatch[0] !== currentCar) {
+            saveApp();
+            var nextCar = fnCarMatch[0];
+            if (!app.cars[nextCar]) {
+              app.cars[nextCar] = {
+                meta: {
+                  carNo: nextCar,
+                  carModel: "e-2008 GT",
+                  quoteNo: "",
+                  vendor: "(주)비전오토모빌 대전 서비스"
+                },
+                items: [],
+                files: [],
+                logs: [nextCar + " 새 견적서 차량 등록"]
+              };
+            }
+            app.activeCarNo = nextCar;
+            syncInputs();
+            showParserBox();
           }
 
+          var rec = getCurrentCarRecord();
+          var carNo = rec.meta.carNo || app.activeCarNo;
           var kind = detectFileKind(file);
           var ext = fileExtLabel(fileName);
           var sizeText = fmtBytes(file.size);
@@ -729,9 +867,9 @@
             addLog("파일 자동기록 | " + carNo + " | " + fileName + " (" + ext + ", " + sizeText + ")");
           }
 
-          state.files.unshift(fileRecord);
-          if (state.files.length > 40) state.files.pop();
-          saveState();
+          rec.files.unshift(fileRecord);
+          if (rec.files.length > 40) rec.files.pop();
+          saveApp();
           render();
         };
         reader.readAsDataURL(file);
@@ -744,13 +882,214 @@
         }
       }
 
+      function pushToSheet() {
+        saveApp();
+        var url = app.sheetUrl;
+        if (!url) {
+          alert("먼저 구글 시트 Apps Script 웹앱 URL을 입력하세요.");
+          return;
+        }
+        var rec = getCurrentCarRecord();
+        fetch(url, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            meta: rec.meta,
+            items: rec.items,
+            logs: rec.logs
+          })
+        }).then(function () {
+          addLog("구글 시트 저장 요청 완료 (" + rec.meta.carNo + ", " + rec.items.length + "개 품목)");
+          saveApp();
+          render();
+          alert("구글 시트로 저장 요청을 보냈습니다. 시트 탭에서 반영을 확인하세요.");
+        }).catch(function () {
+          alert("구글 시트 저장 중 오류가 발생했습니다. 웹앱 URL과 권한을 확인하세요.");
+        });
+      }
+
+      function pullFromSheet() {
+        saveApp();
+        var url = app.sheetUrl;
+        if (!url) {
+          alert("먼저 구글 시트 Apps Script 웹앱 URL을 입력하세요.");
+          return;
+        }
+        var rec = getCurrentCarRecord();
+        var carNo = encodeURIComponent(rec.meta.carNo || app.activeCarNo || "");
+        fetch(url + "?carNo=" + carNo)
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (!data || !data.ok || !Array.isArray(data.items) || data.items.length === 0) {
+              alert("시트에서 해당 차량(" + (rec.meta.carNo || app.activeCarNo) + ")의 품목을 찾지 못했습니다.");
+              return;
+            }
+            var loaded = [];
+            for (var i = 0; i < data.items.length; i++) {
+              var row = data.items[i];
+              loaded.push({
+                id: new Date().getTime() + i,
+                code: row.code || "",
+                rawName: row.rawName || row.koName || "",
+                koName: row.koName || toKoreanPartName(row.rawName, app.customDict),
+                price: Number(row.price) || 0,
+                quoteQty: Number(row.quoteQty) || 1,
+                inQty: Number(row.inQty) || 0,
+                outQty: Number(row.outQty) || 0,
+                fileUrl: "",
+                fileName: row.fileName || "",
+                fileKind: ""
+              });
+            }
+            rec.items = loaded;
+            addLog("구글 시트에서 " + loaded.length + "개 품목 불러오기 완료");
+            saveApp();
+            render();
+          })
+          .catch(function () {
+            alert("시트 불러오기에 실패했습니다. Apps Script 배포 권한(모든 사용자)을 확인하세요.");
+          });
+      }
+
+      function exportExcel() {
+        saveApp();
+        var rec = getCurrentCarRecord();
+        var carNo = rec.meta.carNo || app.activeCarNo || "parts";
+        var rows = [[
+          "차량번호", "차종", "견적번호", "공급처", "품번", "한글부품명", "원문부품명",
+          "단가", "견적수량", "입고수량", "출고수량", "현재고", "입고금액", "출고금액", "첨부파일명"
+        ]];
+
+        for (var i = 0; i < rec.items.length; i++) {
+          var item = rec.items[i];
+          var stock = item.inQty - item.outQty;
+          rows.push([
+            carNo,
+            rec.meta.carModel || "",
+            rec.meta.quoteNo || "",
+            rec.meta.vendor || "",
+            item.code,
+            item.koName,
+            item.rawName,
+            Number(item.price) || 0,
+            Number(item.quoteQty) || 1,
+            Number(item.inQty) || 0,
+            Number(item.outQty) || 0,
+            stock,
+            (Number(item.price) || 0) * (Number(item.inQty) || 0),
+            (Number(item.price) || 0) * (Number(item.outQty) || 0),
+            item.fileName || ""
+          ]);
+        }
+
+        if (window.XLSX && window.XLSX.utils && window.XLSX.writeFile) {
+          var wb = window.XLSX.utils.book_new();
+          var ws = window.XLSX.utils.aoa_to_sheet(rows);
+          window.XLSX.utils.book_append_sheet(wb, ws, "부품입출고");
+          window.XLSX.writeFile(wb, carNo + "_부품입출고.xlsx");
+          addLog("엑셀(.xlsx) 내보내기 완료 (" + carNo + ")");
+          saveApp();
+          render();
+        } else {
+          exportCSV();
+        }
+      }
+
+      function importExcelFile(file) {
+        if (!file) return;
+        if (!window.XLSX || !window.XLSX.read) {
+          alert("엑셀 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하세요.");
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            var data = new Uint8Array(ev.target.result);
+            var wb = window.XLSX.read(data, { type: "array" });
+            var firstSheetName = wb.SheetNames[0];
+            var ws = wb.Sheets[firstSheetName];
+            var aoa = window.XLSX.utils.sheet_to_json(ws, { header: 1 });
+            if (!aoa || aoa.length < 2) {
+              alert("엑셀 시트에 불러올 행이 없습니다.");
+              return;
+            }
+
+            var rec = getCurrentCarRecord();
+            var parsedItems = [];
+            for (var r = 1; r < aoa.length; r++) {
+              var row = aoa[r];
+              if (!row || row.length === 0) continue;
+
+              var code = "";
+              var rawName = "";
+              var koName = "";
+              var price = 0;
+              var quoteQty = 1;
+              var inQty = 0;
+              var outQty = 0;
+
+              if (row.length >= 12 && (String(row[4] || "").trim() || String(row[5] || "").trim() || String(row[6] || "").trim())) {
+                if (String(row[0] || "").trim()) rec.meta.carNo = String(row[0]).trim();
+                if (String(row[1] || "").trim()) rec.meta.carModel = String(row[1]).trim();
+                if (String(row[2] || "").trim()) rec.meta.quoteNo = String(row[2]).trim();
+                if (String(row[3] || "").trim()) rec.meta.vendor = String(row[3]).trim();
+                code = String(row[4] || "").trim();
+                koName = String(row[5] || "").trim();
+                rawName = String(row[6] || koName || "").trim();
+                price = Number(onlyDigits(row[7])) || 0;
+                quoteQty = Number(onlyDigits(row[8])) || 1;
+                inQty = Number(onlyDigits(row[9])) || 0;
+                outQty = Number(onlyDigits(row[10])) || 0;
+              } else {
+                rawName = String(row[0] || "").trim();
+                code = String(row[1] || "").trim();
+                quoteQty = Number(onlyDigits(row[2])) || 1;
+                price = Number(onlyDigits(row[3])) || 0;
+                inQty = Number(onlyDigits(row[4])) || 0;
+                outQty = Number(onlyDigits(row[5])) || 0;
+              }
+
+              if (!rawName && !code) continue;
+              if (!koName) koName = toKoreanPartName(rawName, app.customDict);
+
+              parsedItems.push({
+                id: new Date().getTime() + r,
+                code: code || ("ITEM-" + r),
+                rawName: rawName || koName,
+                koName: koName,
+                price: price,
+                quoteQty: quoteQty,
+                inQty: inQty,
+                outQty: outQty,
+                fileUrl: "",
+                fileName: file.name || "",
+                fileKind: ""
+              });
+            }
+
+            if (parsedItems.length === 0) {
+              alert("인식 가능한 부품 행을 찾지 못했습니다.");
+              return;
+            }
+
+            rec.items = parsedItems;
+            addLog("엑셀 불러오기 완료: " + file.name + " (" + parsedItems.length + "개 품목)");
+            syncInputs();
+            saveApp();
+            render();
+          } catch (err) {
+            alert("엑셀 파일을 읽는 중 오류가 발생했습니다.");
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      }
+
       function toggleParser() {
         var box = document.getElementById("parserBox");
         if (!box) return;
         if (box.className.indexOf("hidden") >= 0) {
-          box.className = "";
-          var ta = document.getElementById("rawQuoteInput");
-          if (ta) ta.focus();
+          showParserBox();
         } else {
           box.className = "hidden";
         }
@@ -764,19 +1103,19 @@
         var trimmed = nextName.trim();
         if (!trimmed) return;
         item.koName = trimmed;
-        state.customDict[item.rawName.toUpperCase()] = trimmed;
+        app.customDict[item.rawName.toUpperCase()] = trimmed;
         addLog("한글명 수정: " + item.rawName + ' -> "' + trimmed + '"');
-        saveState();
+        saveApp();
         render();
       }
 
       function retranslateAll() {
-        for (var i = 0; i < state.items.length; i++) {
-          var item = state.items[i];
-          item.koName = toKoreanPartName(item.rawName, state.customDict);
+        var items = getCurrentCarRecord().items;
+        for (var i = 0; i < items.length; i++) {
+          items[i].koName = toKoreanPartName(items[i].rawName, app.customDict);
         }
         addLog("전체 품목 한글명 재변환 완료");
-        saveState();
+        saveApp();
         render();
       }
 
@@ -793,7 +1132,7 @@
         }
         item.inQty += qty;
         addLog("입고 +" + qty + "개 | " + item.koName + " [" + item.code + "] (" + fmt(item.price * qty) + ")");
-        saveState();
+        saveApp();
         render();
       }
 
@@ -814,7 +1153,7 @@
         }
         item.outQty += qty;
         addLog("출고 -" + qty + "개 | " + item.koName + " [" + item.code + "] (" + fmt(item.price * qty) + ")");
-        saveState();
+        saveApp();
         render();
       }
 
@@ -829,12 +1168,8 @@
       }
 
       function splitLineCells(line) {
-        if (line.indexOf("\t") >= 0) {
-          return line.split("\t");
-        }
-        if (line.indexOf(",") >= 0) {
-          return line.split(",");
-        }
+        if (line.indexOf("\t") >= 0) return line.split("\t");
+        if (line.indexOf(",") >= 0) return line.split(",");
         return line.split(/\s{2,}/);
       }
 
@@ -865,7 +1200,7 @@
               id: new Date().getTime() + i,
               code: code,
               rawName: rawName,
-              koName: toKoreanPartName(rawName, state.customDict),
+              koName: toKoreanPartName(rawName, app.customDict),
               price: price,
               quoteQty: qty,
               inQty: 0,
@@ -882,9 +1217,10 @@
           return;
         }
 
-        state.items = append ? state.items.concat(parsed) : parsed;
+        var rec = getCurrentCarRecord();
+        rec.items = append ? rec.items.concat(parsed) : parsed;
         addLog("견적 항목 " + parsed.length + "건 " + (append ? "추가" : "불러오기") + " 완료");
-        saveState();
+        saveApp();
         render();
       }
 
@@ -893,12 +1229,13 @@
       }
 
       function exportCSV() {
-        var carNo = document.getElementById("carNo").value.trim();
+        var rec = getCurrentCarRecord();
+        var carNo = rec.meta.carNo || app.activeCarNo;
         var header = ["차량번호", "품번", "한글부품명", "원문부품명", "단가", "견적수량", "입고수량", "출고수량", "현재고", "입고금액", "출고금액", "첨부파일명"];
         var lines = [header.map(csvQuote).join(",")];
 
-        for (var i = 0; i < state.items.length; i++) {
-          var item = state.items[i];
+        for (var i = 0; i < rec.items.length; i++) {
+          var item = rec.items[i];
           var stock = item.inQty - item.outQty;
           var row = [
             carNo,
@@ -930,22 +1267,34 @@
       }
 
       function resetSample() {
-        state = buildSampleState();
-        syncMetaInputs();
-        saveState();
+        app.activeCarNo = "05노7580";
+        app.cars["05노7580"] = {
+          meta: {
+            carNo: "05노7580",
+            carModel: "e-2008 GT",
+            quoteNo: "RVO261127004",
+            vendor: "(주)비전오토모빌 대전 서비스"
+          },
+          items: buildSampleItems(),
+          files: [],
+          logs: ["시스템 초기화: 05노7580 견적서 품목 9건 로드 완료"]
+        };
+        syncInputs();
+        saveApp();
         render();
       }
 
       function renderFiles() {
         var gallery = document.getElementById("fileGallery");
+        var files = getCurrentCarRecord().files || [];
         if (!gallery) return;
-        if (!state.files || state.files.length === 0) {
+        if (files.length === 0) {
           gallery.innerHTML = '<div class="sub">아직 자동 기록된 파일이 없습니다. PDF 견적서, 사진 또는 문서를 첨부해 보세요.</div>';
           return;
         }
         var html = "";
-        for (var i = 0; i < state.files.length; i++) {
-          var f = state.files[i];
+        for (var i = 0; i < files.length; i++) {
+          var f = files[i];
           var extra = f.partLabel ? " · " + f.partLabel : "";
           var previewHtml = "";
           if (f.kind === "image") {
@@ -968,6 +1317,8 @@
       }
 
       function render() {
+        var rec = getCurrentCarRecord();
+        var items = rec.items || [];
         var m = mult();
         var tbody = document.getElementById("partTableBody");
         tbody.innerHTML = "";
@@ -976,8 +1327,8 @@
         var inTotal = 0;
         var outTotal = 0;
 
-        for (var i = 0; i < state.items.length; i++) {
-          var item = state.items[i];
+        for (var i = 0; i < items.length; i++) {
+          var item = items[i];
           var stock = item.inQty - item.outQty;
           var qAmt = item.price * item.quoteQty * m;
           var iAmt = item.price * item.inQty * m;
@@ -1038,22 +1389,46 @@
         renderFiles();
 
         var logEl = document.getElementById("logList");
-        if (!state.logs || state.logs.length === 0) {
+        var logs = rec.logs || [];
+        if (logs.length === 0) {
           logEl.innerHTML = "기록 없음";
         } else {
           var logHtml = "";
-          for (var j = 0; j < state.logs.length; j++) {
-            logHtml += '<div class="log-item">' + escapeHtml(state.logs[j]) + "</div>";
+          for (var j = 0; j < logs.length; j++) {
+            logHtml += '<div class="log-item">' + escapeHtml(logs[j]) + "</div>";
           }
           logEl.innerHTML = logHtml;
         }
       }
 
       document.addEventListener("DOMContentLoaded", function () {
-        syncMetaInputs();
+        syncInputs();
+
+        document.getElementById("savedCarSelect").addEventListener("change", function (e) {
+          switchToCar(e.target.value);
+        });
+        document.getElementById("btnSaveCarNow").addEventListener("click", function () {
+          saveApp();
+          addLog("현재 차량(" + app.activeCarNo + ") 내역 저장 완료");
+          saveApp();
+          syncInputs();
+          render();
+        });
+        document.getElementById("btnPushSheet").addEventListener("click", pushToSheet);
+        document.getElementById("btnPullSheet").addEventListener("click", pullFromSheet);
 
         document.getElementById("btnToggleParser").addEventListener("click", toggleParser);
         document.getElementById("btnRetranslate").addEventListener("click", retranslateAll);
+        document.getElementById("btnImportExcel").addEventListener("click", function () {
+          document.getElementById("excelImportInput").click();
+        });
+        document.getElementById("excelImportInput").addEventListener("change", function (e) {
+          if (e.target.files && e.target.files[0]) {
+            importExcelFile(e.target.files[0]);
+          }
+          e.target.value = "";
+        });
+        document.getElementById("btnExportExcel").addEventListener("click", exportExcel);
         document.getElementById("btnExportCsv").addEventListener("click", exportCSV);
         document.getElementById("btnResetSample").addEventListener("click", resetSample);
         document.getElementById("btnParseReplace").addEventListener("click", function () { parseQuoteText(false); });
@@ -1122,8 +1497,12 @@
 
         var metaIds = ["carNo", "carModel", "quoteNo", "vendor"];
         for (var i = 0; i < metaIds.length; i++) {
-          document.getElementById(metaIds[i]).addEventListener("change", saveState);
+          document.getElementById(metaIds[i]).addEventListener("change", function () {
+            saveApp();
+            syncInputs();
+          });
         }
+        document.getElementById("sheetWebAppUrl").addEventListener("change", saveApp);
 
         document.getElementById("partTableBody").addEventListener("click", function (e) {
           var target = e.target;
