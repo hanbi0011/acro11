@@ -40,6 +40,7 @@ button.small{padding:5px 9px;font-size:12px}
 .vendor-combo{display:flex;gap:6px}.vendor-combo select{width:126px;flex-shrink:0}
 label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
 input,textarea,select{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff}
+input[type=checkbox]{width:auto;padding:0;cursor:pointer}
 textarea{min-height:110px;font-family:monospace}
 .file-drop{border:2px dashed #cbd5e1;border-radius:10px;padding:14px;background:#f8fafc;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 .file-gallery{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
@@ -161,13 +162,17 @@ td.center,th.center{text-align:center;white-space:nowrap}
  <h2>부품 입출고 내역</h2>
  <div class="btn-group">
  <button id="btnOpenBulkRegisterInline" class="small primary" type="button">일괄 등록</button>
+ <span id="selInfo" class="sub" style="margin:0 6px">선택 0건</span>
+ <button id="btnBulkIn" class="small primary" type="button">선택 일괄 입고</button>
+ <button id="btnBulkOut" class="small warn" type="button">선택 일괄 출고</button>
+ <button id="btnSelNone" class="small" type="button">선택 해제</button>
  <button id="btnBulkDeletePartsInline" class="small danger" type="button">일괄 삭제</button>
  </div>
  </div>
  <div class="table-wrap">
  <table>
  <thead><tr>
- <th>상태</th><th>품번(코드)</th><th>부품 명칭 (한글 / 원문)</th>
+ <th class="center"><input type="checkbox" id="selAll" aria-label="전체 선택" /></th><th>상태</th><th>품번(코드)</th><th>부품 명칭 (한글 / 원문)</th>
  <th class="num">단가</th><th class="num">견적수량</th><th class="num">입고수량</th><th class="num">출고수량</th><th class="num">현재고</th>
  <th class="num">입고금액</th><th class="num">출고금액</th><th class="center">입출고 / 파일 / 한글수정</th>
  </tr></thead>
@@ -328,37 +333,85 @@ function parseQuoteFromTextLines(lines, fallbackCarNo, rows) {
  items: items
  };
 }
-function splitBulkLine(line) {
- var s = String(line || "").trim();
- if (!s) return [];
- var cells;
- if (s.indexOf("\t") >= 0) return s.split("\t").map(function (c) { return c.trim(); });
- if (s.indexOf(",") >= 0) {
- var re = /("([^"]|"")*"|[^,]*)(,|$)/g, m; cells = [];
- while ((m = re.exec(s)) !== null) {
- cells.push(m[1].replace(/^"|"$/g, "").replace(/""/g, '"').trim());
- if (m[3] === "") break;
- }
- if (cells.length === 4) return cells;
- }
- var tokens = s.split(/\s+/);
- if (tokens.length >= 4) {
- return [tokens.slice(0, tokens.length - 3).join(" "), tokens[tokens.length - 3], tokens[tokens.length - 2], tokens[tokens.length - 1]];
- }
- return tokens;
+function splitBulkCells(line) {
+  var s = String(line || "").trim();
+  if (!s) return [];
+  if (s.indexOf("\t") >= 0) return s.split("\t").map(function (c) { return c.trim(); }).filter(function (c) { return c !== ""; });
+  if (s.indexOf(",") >= 0 && (s.indexOf('"') >= 0 || !/\d,\d{3}(?!\d)/.test(s))) {
+    var re = /("([^"]|"")*"|[^,]*)(,|$)/g, m, cells = [];
+    while ((m = re.exec(s)) !== null) {
+      cells.push(m[1].replace(/^"|"$/g, "").replace(/""/g, '"').trim());
+      if (m[3] === "") break;
+    }
+    cells = cells.filter(function (c) { return c !== ""; });
+    if (cells.length >= 3) return cells;
+  }
+  return s.split(/\s+/);
 }
-function parseBulkText(text, customDict) {
- var lines = String(text || "").split(/\r?\n/), out = [];
- for (var i = 0; i < lines.length; i++) {
- var cells = splitBulkLine(lines[i]);
- if (cells.length < 4) continue;
- if (cells[0] === "부품명" || cells[0] === "차량번호") continue;
- var price = safeNum(cells[3], NaN);
- if (!cells[0] || !cells[1] || !isFinite(price)) continue;
- out.push({ rawName: cells[0], code: cells[1].toUpperCase(), quoteQty: safeNum(cells[2], 1), price: price });
- }
- return out;
+function isNumCell(c) { return /^-?[\d,]+(\.\d+)?\s*원?$/.test(c) && /\d/.test(c); }
+function isCodeCell(c) { return /^[A-Za-z0-9][A-Za-z0-9\-_.\/]{3,}$/.test(c) && /\d/.test(c) && (/[A-Za-z\-]/.test(c)); }
+function parseBulkDetailed(text) {
+  var lines = String(text || "").split(/\r?\n/), items = [], failed = [], map = null;
+  for (var li = 0; li < lines.length; li++) {
+    var line = lines[li].trim();
+    if (!line) continue;
+    var cells = splitBulkCells(line);
+    var hasNum = cells.some(isNumCell);
+    // 머리글 줄: 숫자가 없고 '품번/단가' 같은 제목어 포함
+    if (!hasNum && /품번|단가|부품명|차량번호|수량/.test(line)) {
+      var idx = {};
+      cells.forEach(function (c, i) {
+        var h = c.replace(/\s/g, "");
+        if (/^품번/.test(h) || h === "코드") idx.code = i;
+        else if (/^원문부품명$|^부품명$|^품명$|^명칭$/.test(h)) idx.name = i;
+        else if (/^한글부품명$/.test(h)) idx.ko = i;
+        else if (/^견적수량$|^수량$/.test(h)) idx.qty = i;
+        else if (/^단가$/.test(h)) idx.price = i;
+        else if (/^입고수량$/.test(h)) idx.inq = i;
+        else if (/^출고수량$/.test(h)) idx.outq = i;
+      });
+      map = (idx.code !== undefined && idx.price !== undefined) ? idx : null;
+      continue;
+    }
+    if (map && cells.length > Math.max(map.code, map.price)) {
+      var pr = safeNum(cells[map.price], NaN), cd = String(cells[map.code] || "").trim();
+      if (cd && isFinite(pr)) {
+        var nm = (map.name !== undefined && cells[map.name]) || (map.ko !== undefined && cells[map.ko]) || cd;
+        items.push({ code: cd.toUpperCase(), rawName: nm, koName: (map.ko !== undefined && cells[map.ko]) || "", price: pr,
+          quoteQty: map.qty !== undefined ? safeNum(cells[map.qty], 1) : 1,
+          inQty: map.inq !== undefined ? safeNum(cells[map.inq], 0) : 0, outQty: map.outq !== undefined ? safeNum(cells[map.outq], 0) : 0 });
+        continue;
+      }
+    }
+    // 머리글 없는 줄: 품번(영문+숫자) / 숫자(수량, 단가) / 나머지는 부품명 — 순서 무관
+    var codeIdx = -1, bestScore = -1;
+    cells.forEach(function (c, i) {
+      if (isNumCell(c) || !isCodeCell(c)) return;
+      var sc = (c.match(/\d/g) || []).length + (c.length >= 6 ? 1 : 0);
+      if (sc > bestScore) { bestScore = sc; codeIdx = i; }
+    });
+    var nums = [], nameParts = [];
+    cells.forEach(function (c, i) {
+      if (i === codeIdx) return;
+      if (isNumCell(c)) nums.push(safeNum(c.replace(/원$/, ""), NaN)); else nameParts.push(c);
+    });
+    if (codeIdx < 0) { failed.push(line + "  → 품번(영문+숫자)을 찾지 못함"); continue; }
+    if (!nums.length) { failed.push(line + "  → 단가(숫자)를 찾지 못함"); continue; }
+    var qty = 1, price;
+    if (nums.length === 1) price = nums[0];
+    else {
+      var qi = -1;
+      for (var k = 0; k < nums.length; k++) { if (nums[k] <= 999) { qi = k; break; } }
+      if (qi < 0) { price = nums[nums.length - 1]; }
+      else { qty = nums[qi]; price = (qi + 1 < nums.length) ? nums[qi + 1] : nums[qi - 1 >= 0 ? qi - 1 : 0]; }
+    }
+    if (!isFinite(price)) { failed.push(line + "  → 단가를 읽지 못함"); continue; }
+    var code = cells[codeIdx].toUpperCase();
+    items.push({ code: code, rawName: nameParts.join(" ") || code, price: price, quoteQty: qty > 0 ? qty : 1 });
+  }
+  return { items: items, failed: failed };
 }
+function parseBulkText(text, customDict) { return parseBulkDetailed(text).items; }
 /*PURE_END*/
 var SAMPLE_RAW_ITEMS = [
  {code:"PSA98281860XY",rawName:"ALLOY WHEEL",price:553100,quoteQty:1},
@@ -648,16 +701,74 @@ function mergeItems(r, list, fileRef) {
  });
  return { added: added, updated: updated };
 }
+/* ---------- 선택 일괄 입고 / 출고 ---------- */
+var selected = {};
+function selectedItems() { return rec().items.filter(function (it) { return selected[it.id]; }); }
+function updateSelUi() {
+  var items = rec().items, ids = {};
+  items.forEach(function (it) { ids[it.id] = true; });
+  Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
+  var n = Object.keys(selected).length;
+  $("selInfo").textContent = "선택 " + n + "건";
+  var all = $("selAll");
+  all.checked = items.length > 0 && n === items.length;
+  all.indeterminate = n > 0 && n < items.length;
+}
+function parseQtyInput(input) {
+  var s = String(input).trim();
+  if (s === "" || /^(전부|전체|all)$/i.test(s)) return { all: true };
+  var q = parseNum(s);
+  if (!isFinite(q) || q <= 0) return null;
+  return { q: q };
+}
+function bulkIn() {
+  var list = selectedItems();
+  if (!list.length) { alert("입고할 품목을 표 왼쪽 체크박스로 선택하세요. (맨 위 체크박스 = 전체 선택)"); return; }
+  var input = prompt("선택한 " + list.length + "개 품목을 입고 처리합니다.\n품목별 입고 수량을 숫자로 입력하세요.\n비워 두면 '견적수량까지 남은 수량' 전부 입고합니다.", "");
+  if (input === null) return;
+  var o = parseQtyInput(input);
+  if (!o) { alert("올바른 수량을 입력하세요."); return; }
+  var done = 0, skip = [], amt = 0, qtySum = 0;
+  list.forEach(function (it) {
+    var add = o.all ? Math.max(0, it.quoteQty - it.inQty) : o.q;
+    if (add <= 0) { skip.push(it.code + " (이미 견적수량만큼 입고됨)"); return; }
+    it.inQty += add; done++; amt += it.price * add; qtySum += add;
+  });
+  addLog("일괄 입고 " + done + "개 품목 / " + qtySum + "개 (" + fmt(amt) + ")" + (skip.length ? " · 건너뜀 " + skip.length : ""));
+  selected = {}; changed(); render();
+  alert(done + "개 품목을 입고 처리했습니다. (" + fmt(amt) + ")" + (skip.length ? "\n건너뜀 " + skip.length + "건:\n" + skip.slice(0, 5).join("\n") : ""));
+}
+function bulkOut() {
+  var list = selectedItems();
+  if (!list.length) { alert("출고할 품목을 표 왼쪽 체크박스로 선택하세요. (맨 위 체크박스 = 전체 선택)"); return; }
+  var input = prompt("선택한 " + list.length + "개 품목을 출고 처리합니다.\n품목별 출고 수량을 숫자로 입력하세요.\n비워 두면 각 품목의 '현재고 전부' 출고합니다.", "");
+  if (input === null) return;
+  var o = parseQtyInput(input);
+  if (!o) { alert("올바른 수량을 입력하세요."); return; }
+  var done = 0, skip = [], amt = 0, qtySum = 0;
+  list.forEach(function (it) {
+    var stock = it.inQty - it.outQty;
+    if (stock <= 0) { skip.push(it.code + " (재고 없음)"); return; }
+    var out = o.all ? stock : o.q;
+    if (out > stock) { skip.push(it.code + " (재고 부족: 현재고 " + stock + ")"); return; }
+    it.outQty += out; done++; amt += it.price * out; qtySum += out;
+  });
+  addLog("일괄 출고 " + done + "개 품목 / " + qtySum + "개 (" + fmt(amt) + ")" + (skip.length ? " · 건너뜀 " + skip.length : ""));
+  selected = {}; changed(); render();
+  alert(done + "개 품목을 출고 처리했습니다. (" + fmt(amt) + ")" + (skip.length ? "\n건너뜀 " + skip.length + "건:\n" + skip.slice(0, 5).join("\n") : ""));
+}
 function parseQuoteText(append) {
- var text = $("rawQuoteInput").value.trim();
- if (!text) { alert("붙여넣을 견적 항목을 입력하세요."); return; }
- var parsed = parseBulkText(text, app.customDict);
- if (!parsed.length) { alert("형식을 인식하지 못했습니다. (부품명, 품번, 수량, 단가 순)"); return; }
- var r = rec();
- if (!append && r.items.length && !confirm("기존 " + r.items.length + "개 품목을 지우고 " + parsed.length + "개로 교체합니다. 계속할까요?")) return;
- if (append) { var res = mergeItems(r, parsed, null); addLog("일괄 등록 " + parsed.length + "건 (추가 " + res.added + " / 갱신 " + res.updated + ")"); }
- else { r.items = parsed.map(function (x) { return newItem(x); }); addLog("일괄 등록 " + parsed.length + "건 (교체)"); }
- changed(); render();
+  var text = $("rawQuoteInput").value.trim();
+  if (!text) { alert("붙여넣을 견적 항목을 입력하세요.\n\n입력 예시 (한 줄에 한 품목, 순서 무관):\nALLOY WHEEL  PSA98281860XY  1  553,100"); return; }
+  var res = parseBulkDetailed(text), parsed = res.items;
+  var failMsg = res.failed.length ? "\n\n인식하지 못한 줄 " + res.failed.length + "개:\n" + res.failed.slice(0, 5).join("\n") : "";
+  if (!parsed.length) { alert("인식된 품목이 없습니다." + failMsg + "\n\n입력 예시 (한 줄에 한 품목):\nALLOY WHEEL  PSA98281860XY  1  553,100\n(부품명, 품번, 수량, 단가 / 탭·쉼표·공백 모두 가능)"); return; }
+  var r = rec();
+  if (!append && r.items.length && !confirm("기존 " + r.items.length + "개 품목을 지우고 " + parsed.length + "개로 교체합니다. 계속할까요?")) return;
+  if (append) { var rs = mergeItems(r, parsed, null); addLog("일괄 등록 " + parsed.length + "건 (추가 " + rs.added + " / 갱신 " + rs.updated + ")"); alert(parsed.length + "건 처리: 신규 " + rs.added + "개, 기존 품번 갱신 " + rs.updated + "개" + failMsg); }
+  else { r.items = parsed.map(function (x) { return newItem(x); }); addLog("일괄 등록 " + parsed.length + "건 (교체)"); alert(parsed.length + "건으로 교체했습니다." + failMsg); }
+  $("rawQuoteInput").value = "";
+  changed(); render();
 }
 /* ---------- 파일 첨부 / PDF ---------- */
 function itemsToRows(items) {
@@ -916,7 +1027,7 @@ function render() {
  var att = "";
  if (it.fileId) att = it.fileKind === "image" ? '<img class="thumb-mini" data-fid="' + escapeHtml(it.fileId) + '" alt="첨부이미지" />' : '<span class="file-tag-mini">' + escapeHtml(fileExt(it.fileName)) + "</span>";
  var id = escapeHtml(it.id);
- h += "<tr><td>" + badge + "</td><td><strong>" + escapeHtml(it.code) + "</strong></td><td>" + att +
+ h += "<tr><td class=\"center\"><input type=\"checkbox\" class=\"rowchk\" data-id=\"" + id + "\"" + (selected[it.id] ? " checked" : "") + " /></td><td>" + badge + "</td><td><strong>" + escapeHtml(it.code) + "</strong></td><td>" + att +
  '<span style="display:inline-block;vertical-align:middle"><div class="ko-name">' + escapeHtml(it.koName) + '</div><div class="en-sub">' + escapeHtml(it.rawName) + "</div></span></td>" +
  '<td class="num">' + fmt(it.price * m) + '</td><td class="num">' + it.quoteQty + '</td><td class="num">' + it.inQty + '</td><td class="num">' + it.outQty +
  '</td><td class="num"><strong>' + stock + '</strong></td><td class="num">' + fmt(it.price * it.inQty * m) + '</td><td class="num">' + fmt(it.price * it.outQty * m) + "</td>" +
@@ -925,10 +1036,10 @@ function render() {
  '<button class="small" type="button" data-action="file" data-id="' + id + '">파일첨부</button> ' +
  '<button class="small" type="button" data-action="edit" data-id="' + id + '">한글수정</button></td></tr>';
  });
- tb.innerHTML = h || '<tr><td colspan="11" class="sub">등록된 부품이 없습니다. [일괄 등록] 또는 PDF를 첨부하세요.</td></tr>';
+ tb.innerHTML = h || '<tr><td colspan="12" class="sub">등록된 부품이 없습니다. [일괄 등록] 또는 PDF를 첨부하세요.</td></tr>';
  $("kpiQuoteLabel").textContent = "견적 부품 총액 (" + (m === 1 ? "VAT 별도" : "VAT 10% 포함") + ")";
  $("kpiQuoteAmt").textContent = fmt(q); $("kpiInAmt").textContent = fmt(inT); $("kpiOutAmt").textContent = fmt(outT); $("kpiStockAmt").textContent = fmt(inT - outT);
- renderFiles(); renderLogs(); hydrateThumbs();
+ renderFiles(); renderLogs(); hydrateThumbs(); updateSelUi();
 }
 /* ---------- 이벤트 ---------- */
 document.addEventListener("DOMContentLoaded", function () {
@@ -954,6 +1065,14 @@ document.addEventListener("DOMContentLoaded", function () {
  $("btnOpenBulkRegisterInline").addEventListener("click", function () { $("parserBox").classList.remove("hidden"); $("rawQuoteInput").focus(); });
  $("btnBulkDeleteParts").addEventListener("click", bulkDeleteParts);
  $("btnBulkDeletePartsInline").addEventListener("click", bulkDeleteParts);
+ $("btnBulkIn").addEventListener("click", bulkIn);
+ $("btnBulkOut").addEventListener("click", bulkOut);
+ $("btnSelNone").addEventListener("click", function () { selected = {}; render(); });
+ $("selAll").addEventListener("change", function (e) { selected = {}; if (e.target.checked) rec().items.forEach(function (it) { selected[it.id] = true; }); render(); });
+ $("partTableBody").addEventListener("change", function (e) {
+ var t = e.target;
+ if (t && t.classList && t.classList.contains("rowchk")) { var id = t.getAttribute("data-id"); if (t.checked) selected[id] = true; else delete selected[id]; updateSelUi(); }
+ });
  $("btnRetranslate").addEventListener("click", retranslateAll);
  $("btnImportExcel").addEventListener("click", function () { $("excelImportInput").click(); });
  $("excelImportInput").addEventListener("change", function (e) { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; });
