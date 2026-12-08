@@ -112,7 +112,7 @@ td.center,th.center{text-align:center;white-space:nowrap}
  <button id="btnPushSheet" class="success" type="button">시트에 저장</button>
  <button id="btnPullSheet" type="button">시트에서 불러오기</button>
  <button id="btnCopyExcelLink" type="button">엑셀용 CSV 링크 복사</button>
- <label class="chk"><input id="autoSync" type="checkbox" /> 변경 시 자동 저장 (기본 꺼짐)</label>
+ <label class="chk"><input id="autoSync" type="checkbox" /> 변경 시 자동 저장 (공용 사용 시 켜 두세요)</label>
  <span id="syncStatus" class="status">동기화 상태: 대기</span>
  </div>
  <div class="meta-bar">
@@ -455,12 +455,13 @@ function loadApp() {
  var p = JSON.parse(raw);
  if (p && p.cars && Object.keys(p.cars).length) {
  p.customDict = p.customDict || {}; p.sheetUrl = p.sheetUrl || DEFAULT_URL; p.token = p.token || DEFAULT_TOKEN;
+ if (p.autoSyncV !== 2) { p.autoSync = true; p.autoSyncV = 2; }
  if (!p.cars[p.activeCarNo]) p.activeCarNo = Object.keys(p.cars)[0];
  return p;
  }
  }
  } catch (e) {}
- var a = { activeCarNo: "05노7580", sheetUrl: DEFAULT_URL, token: DEFAULT_TOKEN, autoSync: true, vatMode: "supply", customDict: {}, cars: {} };
+ var a = { activeCarNo: "05노7580", sheetUrl: DEFAULT_URL, token: DEFAULT_TOKEN, autoSync: true, autoSyncV: 2, vatMode: "supply", customDict: {}, cars: {} };
  a.cars["05노7580"] = buildSampleRecord();
  return a;
 }
@@ -552,7 +553,7 @@ function pushToSheet(carNo, silent) {
  .then(function (data) {
  if (data && data.ok) {
  r.pendingOldCarNo = ""; r.allowEmptyOnce = false;
- r.forceOnce = false; if (data.rev) r.rev = data.rev; if ((r.ver || 0) === sentVer) r.dirty = false;
+ r.forceOnce = false; r.rev = data.rev || data.savedAt || r.rev; if ((r.ver || 0) === sentVer) r.dirty = false;
  setStatus(carNo + " 저장 완료 (" + data.count + "개 품목, " + (data.savedAt || "") + ")", "ok");
  addLog("시트 저장 완료 (" + data.count + "개 품목)", carNo); persist(); renderLogs();
  if (!silent) alert("구글 시트에 저장되었습니다. (" + data.count + "개 품목)");
@@ -614,7 +615,7 @@ function fetchCar(carNo) {
  return fetch(app.sheetUrl.trim() + "?token=" + encodeURIComponent(app.token) + "&carNo=" + encodeURIComponent(carNo))
  .then(function (res) { return res.json(); });
 }
-function applyRemote(carNo, data) {
+function applyRemote(carNo, data, rev) {
  var r = app.cars[carNo] || (app.cars[carNo] = newCarRecord(carNo));
  var oldByCode = {}; r.items.forEach(function (it) { oldByCode[it.code] = it; });
  r.items = data.items.map(function (row) {
@@ -624,7 +625,7 @@ function applyRemote(carNo, data) {
  fileId: old.fileId, fileName: row.fileName || old.fileName, fileKind: old.fileKind });
  });
  if (data.meta) { ["carModel", "quoteNo", "vendor"].forEach(function (k) { if (data.meta[k]) r.meta[k] = data.meta[k]; }); }
- r.rev = data.rev || r.rev || ""; r.dirty = false; r.sample = false;
+ r.rev = data.rev || rev || r.rev || ""; r.dirty = false; r.sample = false;
 }
 function handleConflict(carNo, silent) {
  var r = app.cars[carNo];
@@ -637,34 +638,61 @@ function handleConflict(carNo, silent) {
  });
  } else { r.forceOnce = true; pushToSheet(carNo, silent); }
 }
+var lastInputAt = 0;
+document.addEventListener("input", function () { lastInputAt = Date.now(); }, true);
+function parseCsv(text) {
+ var rows = [], row = [], cell = "", q = false, i, c;
+ for (i = 0; i < text.length; i++) {
+ c = text.charAt(i);
+ if (q) { if (c === '"') { if (text.charAt(i + 1) === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+ else if (c === '"') q = true;
+ else if (c === ",") { row.push(cell); cell = ""; }
+ else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+ else if (c !== "\r") cell += c;
+ }
+ if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+ return rows;
+}
+/* 차량별 최종수정시각(rev)을 요약 CSV에서 읽음: 구버전/신버전 Apps Script 모두 동작 */
+function fetchRevs() {
+ return fetch(app.sheetUrl.trim() + "?format=csv&view=summary&token=" + encodeURIComponent(app.token))
+ .then(function (res) { return res.text(); })
+ .then(function (t) {
+ t = String(t || "").replace(/^\uFEFF/, "");
+ if (t.charAt(0) === "{") { var j = {}; try { j = JSON.parse(t); } catch (e) {} throw new Error(j.error || "서버 응답 오류"); }
+ var rows = parseCsv(t), revs = {};
+ for (var i = 1; i < rows.length; i++) { if (rows[i][0] && rows[i][0].trim()) revs[rows[i][0].trim()] = String(rows[i][9] || ""); }
+ return revs;
+ });
+}
 function pollSheet() {
  if (polling || pushing || document.hidden || Object.keys(syncTimers).length || !sheetConfigOk(true)) return;
- var ae = document.activeElement;
- if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return; /* 입력 중이면 건너뜀 */
+ if (Date.now() - lastInputAt < 8000) return; /* 방금 입력 중이면 잠시 건너뜀 */
  polling = true;
- fetch(app.sheetUrl.trim() + "?action=revs&token=" + encodeURIComponent(app.token))
- .then(function (res) { return res.json(); })
- .then(function (data) {
- if (!data || !data.ok) throw new Error("revs");
- var todo = Object.keys(data.revs).filter(function (k) {
+ fetchRevs()
+ .then(function (revs) {
+ var pulls = [];
+ Object.keys(revs).forEach(function (k) {
  var r = app.cars[k];
- if (!r) return true; /* 상대방이 새로 등록한 차량 */
- return (!!r.rev || !!r.sample) && !r.dirty && r.rev !== data.revs[k]; /* 내 미저장 변경은 보호, 손대지 않은 샘플은 서버 데이터로 교체 */
+ if (!r) { pulls.push(k); return; } /* 상대방이 새로 등록한 차량 */
+ if (r.dirty) return; /* 내 미저장 변경은 보호 */
+ if (r.rev !== revs[k]) pulls.push(k); /* 서버가 더 새로우면 가져옴 */
  });
- return Promise.all(todo.map(function (k) {
+ /* 저장하지 못한 내 변경은 다시 저장 시도 */
+ if (app.autoSync) Object.keys(app.cars).forEach(function (k) { if (app.cars[k].dirty) pushToSheet(k, true); });
+ return Promise.all(pulls.map(function (k) {
  return fetchCar(k).then(function (d) {
- if (d && d.ok && d.items && d.items.length) { applyRemote(k, d); return k; }
+ if (d && d.ok && d.items && d.items.length) { applyRemote(k, d, revs[k]); return k; }
  });
  }));
  })
  .then(function (done) {
  done = (done || []).filter(Boolean);
- if (done.length) {
- persist(); syncInputs(); render();
- setStatus("상대방 변경 반영: " + done.join(", ") + " (" + new Date().toLocaleTimeString("ko-KR", { hour12: false }) + ")", "ok");
- }
+ var t = new Date().toLocaleTimeString("ko-KR", { hour12: false });
+ if (done.length) { persist(); syncInputs(); render(); setStatus("상대방 변경 반영: " + done.join(", ") + " (" + t + ")", "ok"); }
+ else if (!pushing) setStatus("자동 동기화 정상 (" + t + " 확인)", "ok");
  })
- .catch(function () {})
+ .catch(function (e) { setStatus("자동 갱신 실패: " + ((e && e.message) || "네트워크/배포 권한 확인"), "err"); })
  .then(function () { polling = false; });
 }
 function copyExcelLink() {
