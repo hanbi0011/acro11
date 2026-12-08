@@ -200,6 +200,9 @@ td.center,th.center{text-align:center;white-space:nowrap}
 (function () {
 "use strict";
 var STORAGE_KEY = "acro_parts_io_fleet_v13";
+/* 사내 공용 기본값: 처음 여는 기기에서도 URL/토큰이 자동 입력됩니다. 토큰을 바꾸면(rotateToken) 아래 값도 함께 바꾸세요. */
+var DEFAULT_URL = "https://script.google.com/macros/s/AKfycbzDUHu6FzqRJFm4ONOM1FT9LFedBgCYDU7CBmuaKgzlYqhomQqtHzQ0QBrpbIij2uue/exec";
+var DEFAULT_TOKEN = "f06b9654436243ad93d5f24c373b9894992f6e49f0194d96a12c05cbd4450e88";
 var DB_NAME = "acro_parts_files_v1";
 var ALLOWED_URL_PREFIX = "https://script.google.com/";
 var SUMMARY_SHEET = "차량별_한눈에보기";
@@ -441,6 +444,7 @@ function newCarRecord(carNo, preset) {
 function buildSampleRecord() {
  var rec = newCarRecord("05노7580", { carModel: "e-2008 GT", quoteNo: "RVO261127004", vendor: "대전 지프" });
  rec.items = SAMPLE_RAW_ITEMS.map(function (x) { return newItem(x); });
+ rec.sample = true;
  rec.logs = ["샘플 로드: 05노7580 견적서 품목 " + rec.items.length + "건"];
  return rec;
 }
@@ -450,13 +454,13 @@ function loadApp() {
  if (raw) {
  var p = JSON.parse(raw);
  if (p && p.cars && Object.keys(p.cars).length) {
- p.customDict = p.customDict || {}; p.sheetUrl = p.sheetUrl || ""; p.token = p.token || "";
+ p.customDict = p.customDict || {}; p.sheetUrl = p.sheetUrl || DEFAULT_URL; p.token = p.token || DEFAULT_TOKEN;
  if (!p.cars[p.activeCarNo]) p.activeCarNo = Object.keys(p.cars)[0];
  return p;
  }
  }
  } catch (e) {}
- var a = { activeCarNo: "05노7580", sheetUrl: "https://script.google.com/macros/s/AKfycbzDUHu6FzqRJFm4ONOM1FT9LFedBgCYDU7CBmuaKgzlYqhomQqtHzQ0QBrpbIij2uue/exec", token: "", autoSync: false, vatMode: "supply", customDict: {}, cars: {} };
+ var a = { activeCarNo: "05노7580", sheetUrl: DEFAULT_URL, token: DEFAULT_TOKEN, autoSync: true, vatMode: "supply", customDict: {}, cars: {} };
  a.cars["05노7580"] = buildSampleRecord();
  return a;
 }
@@ -620,7 +624,7 @@ function applyRemote(carNo, data) {
  fileId: old.fileId, fileName: row.fileName || old.fileName, fileKind: old.fileKind });
  });
  if (data.meta) { ["carModel", "quoteNo", "vendor"].forEach(function (k) { if (data.meta[k]) r.meta[k] = data.meta[k]; }); }
- r.rev = data.rev || r.rev || ""; r.dirty = false;
+ r.rev = data.rev || r.rev || ""; r.dirty = false; r.sample = false;
 }
 function handleConflict(carNo, silent) {
  var r = app.cars[carNo];
@@ -645,7 +649,7 @@ function pollSheet() {
  var todo = Object.keys(data.revs).filter(function (k) {
  var r = app.cars[k];
  if (!r) return true; /* 상대방이 새로 등록한 차량 */
- return !!r.rev && !r.dirty && r.rev !== data.revs[k]; /* 내 미저장 변경은 보호 */
+ return (!!r.rev || !!r.sample) && !r.dirty && r.rev !== data.revs[k]; /* 내 미저장 변경은 보호, 손대지 않은 샘플은 서버 데이터로 교체 */
  });
  return Promise.all(todo.map(function (k) {
  return fetchCar(k).then(function (d) {
