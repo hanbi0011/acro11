@@ -956,6 +956,7 @@ function parseQuoteText(append) {
   if (append) { var rs = mergeItems(r, parsed, null); addLog("일괄 등록 " + parsed.length + "건 (추가 " + rs.added + " / 갱신 " + rs.updated + ")"); alert(parsed.length + "건 처리: 신규 " + rs.added + "개, 기존 품번 갱신 " + rs.updated + "개" + failMsg); }
   else { r.items = parsed.map(function (x) { return newItem(x); }); addLog("일괄 등록 " + parsed.length + "건 (교체)"); alert(parsed.length + "건으로 교체했습니다." + failMsg); }
   $("rawQuoteInput").value = "";
+  offerStockUse(r, parsed);
   changed(); render();
 }
 /* ---------- 파일 첨부 / PDF ---------- */
@@ -1036,6 +1037,7 @@ function handleOneFile(file, targetItemId) {
  (pdfVin ? "\n차대번호 인식: " + pdfVin : "") + "\n\n[확인] 현재 목록에 병합 (같은 품번은 단가·견적수량만 갱신, 입출고 수량 유지)\n[취소] 품목은 반영하지 않고 파일만 첨부";
  if (confirm(msg)) {
  var res = mergeItems(r, parsed.items, fileRec);
+ offerStockUse(r, parsed.items);
  if (parsed.carModel && !r.meta.carModel) r.meta.carModel = parsed.carModel;
  if (parsed.vendor && !r.meta.vendor) r.meta.vendor = parsed.vendor;
  addLog("PDF 견적 반영: 추가 " + res.added + " / 갱신 " + res.updated + " (" + fileRec.name + ")");
@@ -1377,6 +1379,48 @@ function bindStock() {
   $("stockSum").addEventListener("click", function (e) {
     var n = e.target; while (n && n !== this) { if (n.getAttribute && n.getAttribute("data-stock-open")) { openStock(n.getAttribute("data-stock-open")); return; } n = n.parentNode; }
   });
+}
+
+/* ================= 견적 품목 ↔ 차종별 재고 연결 ================= */
+function exactItem(r, code) {
+  var n = normCode(code), i;
+  for (i = 0; i < r.items.length; i++) if (normCode(r.items[i].code) === n) return r.items[i];
+  return null;
+}
+/* 차량에 견적 품목이 들어왔을 때, 같은 품번의 차종 재고가 있으면 '재고에서 사용' 여부를 묻는다 */
+function offerStockUse(vr, list) {
+  if (!vr || isStockKey(vr.meta && vr.meta.carNo ? vr.meta.carNo : app.activeCarNo)) return 0;
+  var skeys = stockKeys(); if (!skeys.length || !list || !list.length) return 0;
+  var model = String(vr.meta.carModel || "").trim().toLowerCase();
+  skeys.sort(function (a, b) { return (stockLabel(a).toLowerCase() === model ? 0 : 1) - (stockLabel(b).toLowerCase() === model ? 0 : 1); });
+  var plan = [], seen = {};
+  list.forEach(function (x) {
+    var code = normCode(x.code); if (!code || seen[code]) return; seen[code] = true;
+    var vi = exactItem(vr, x.code); if (!vi) return;
+    var need = Math.max(0, vi.quoteQty - vi.inQty); if (need <= 0) return;
+    skeys.forEach(function (k) {
+      if (need <= 0) return;
+      var si = exactItem(app.cars[k], x.code); if (!si) return;
+      var avail = si.inQty - si.outQty; if (avail <= 0) return;
+      var q = Math.min(need, avail);
+      plan.push({ vi: vi, si: si, key: k, q: q }); need -= q;
+    });
+  });
+  if (!plan.length) return 0;
+  var tot = plan.reduce(function (a, p) { return a + p.q; }, 0);
+  var msg = "견적 품목 중 차종별 재고에 이미 있는 부품이 " + plan.length + "건 있습니다.\n\n" +
+    plan.slice(0, 10).map(function (p) { return "- " + p.vi.code + " | " + p.vi.koName + " | " + stockLabel(p.key) + " 재고 " + (p.si.inQty - p.si.outQty) + "개 → " + p.q + "개 사용"; }).join("\n") +
+    (plan.length > 10 ? "\n... 외 " + (plan.length - 10) + "건" : "") +
+    "\n\n[확인] 재고에서 사용 (재고 " + tot + "개 출고 + 이 차량 " + tot + "개 입고 처리)\n[취소] 그대로 두기 (이 차량은 입고대기, 재고는 유지)";
+  if (!confirm(msg)) return 0;
+  var touched = {};
+  plan.forEach(function (p) {
+    p.si.outQty += p.q; p.vi.inQty += p.q; touched[p.key] = true;
+    addLog("재고 사용 출고 -" + p.q + "개 | " + p.si.koName + " [" + p.si.code + "] → 차량 " + vr.meta.carNo, p.key);
+    addLog("재고에서 입고 +" + p.q + "개 | " + p.vi.koName + " [" + p.vi.code + "] (" + stockLabel(p.key) + " 재고 사용)");
+  });
+  Object.keys(touched).forEach(function (k) { changed(k); });
+  return plan.length;
 }
 /* ================= 차대번호(VIN) ================= */
 function normVin(v) { return String(v || "").toUpperCase().replace(/[\s\-]/g, ""); }
