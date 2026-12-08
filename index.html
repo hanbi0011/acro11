@@ -292,13 +292,14 @@
       background: #fafafa;
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
   <div class="container">
     <div class="header">
       <div>
         <h1>부품 입출고 관리 시스템</h1>
-        <div class="sub">다중 차량 저장 · 공급처 선택(청주/대전 BYD/대전 지프) · 일괄 등록/삭제 · 시트 &amp; 엑셀 자동 연동</div>
+        <div class="sub">다중 차량 저장 · PDF 텍스트 자동 추출 · 공급처(청주/대전 BYD/대전 지프) · 일괄 등록/삭제</div>
       </div>
       <div class="btn-group">
         <input id="excelImportInput" type="file" accept=".csv,.txt,.tsv" style="display: none;" />
@@ -397,8 +398,8 @@ W/STRIP	PSA98000001	1	45000"></textarea>
       <h2>견적서(PDF) · 부품 도면 · 사진 · 모든 파일 첨부 (선택 시 자동 기록 및 표 반영)</h2>
       <div id="fileDropZone" class="file-drop">
         <div>
-          <div style="font-weight: 700; font-size: 13px;">견적서 PDF나 부품 도면 PDF를 올리면 표에 자동 등록되고, 카드의 [삭제]로 언제든 뺄 수 있습니다</div>
-          <div class="sub">파일 선택·드래그·붙여넣기(Ctrl+V) 지원 · 변경 내역은 시트에 자동 반영되며 엑셀/CSV로도 저장됩니다.</div>
+          <div style="font-weight: 700; font-size: 13px;">견적서 PDF를 올리면 텍스트를 읽어 품목이 표에 자동 기입되고, 카드의 [삭제]로 언제든 뺄 수 있습니다</div>
+          <div class="sub">파일 선택·드래그·붙여넣기(Ctrl+V) 지원 · 텍스트가 없는 스캔/도면 PDF는 참고 행으로 자동 등록됩니다.</div>
         </div>
         <div class="btn-group">
           <input id="anyFileInput" type="file" accept="*/*" multiple style="display: none;" />
@@ -463,7 +464,12 @@ W/STRIP	PSA98000001	1	45000"></textarea>
 
   <script>
     (function () {
-      var STORAGE_KEY = "acro_parts_io_fleet_v9";
+      if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      }
+
+      var STORAGE_KEY = "acro_parts_io_fleet_v10";
       var pendingItemIdForFile = null;
       var autoSyncTimer = null;
 
@@ -950,6 +956,159 @@ W/STRIP	PSA98000001	1	45000"></textarea>
         });
       }
 
+      function parseQuoteFromTextLines(lines, fallbackCarNoFromFilename) {
+        var fullText = lines.join("\n");
+        var carMatch = fullText.match(/\d{2,3}[가-힣]\d{4}/);
+        var quoteMatch = fullText.match(/RVO[0-9A-Z]+/i);
+        var modelMatch = fullText.match(/e-2008\s*GT/i);
+        var vendorMatch = fullText.match(/(청주\s*BYD|대전\s*BYD|대전\s*지프|\(주\)비전오토모빌[^\n]*)/);
+        var vinMatch = fullText.match(/[A-HJ-NPR-Z0-9]{17}/);
+        var sectionMatch = fullText.match(/\d{3}\s*-\s*[A-Za-z0-9,\s]+/);
+
+        var detectedCarNo = (carMatch && carMatch[0]) || fallbackCarNoFromFilename || (vinMatch && vinMatch[0].slice(-6)) || "";
+        var detectedQuoteNo = (quoteMatch && quoteMatch[0]) || (vinMatch && vinMatch[0]) || "";
+        var detectedModel = (modelMatch && modelMatch[0]) || "";
+        var detectedVendor = (vendorMatch && vendorMatch[0].trim()) || "";
+        var detectedSummary = (sectionMatch && sectionMatch[0].trim()) || "";
+
+        var items = [];
+        var codeRegex = /^(PSA[A-Z0-9]+|[A-Z0-9]{6,})$/i;
+
+        for (var i = 0; i < lines.length; i++) {
+          var tok = lines[i].trim();
+          if (!tok) continue;
+          if (codeRegex.test(tok)) {
+            var code = tok.toUpperCase();
+            var rawName = "";
+            for (var back = i - 1; back >= 0 && back >= i - 3; back--) {
+              var prev = lines[back].trim();
+              if (!prev) continue;
+              if (/^[A-F]$/.test(prev) || /^\d+(\.\d+)?$/.test(prev) || /^[\d,]+$/.test(prev)) continue;
+              if (prev.indexOf("견적") >= 0 || prev.indexOf("합계") >= 0 || prev.indexOf("코드") >= 0) continue;
+              rawName = prev;
+              break;
+            }
+
+            var qty = 1;
+            var price = 0;
+            for (var fwd = i + 1; fwd < lines.length && fwd <= i + 6; fwd++) {
+              var next = lines[fwd].trim();
+              if (!next) continue;
+              if (/^[A-F]$/.test(next)) continue;
+              if (/^\d+\.\d+$/.test(next)) {
+                qty = Number(next) || 1;
+                break;
+              }
+              var numStr = next.replace(/,/g, "");
+              if (/^\d+$/.test(numStr) && Number(numStr) >= 1000) {
+                price = Number(numStr);
+                break;
+              }
+            }
+
+            if (rawName && price > 0) {
+              items.push({
+                id: new Date().getTime() + items.length,
+                code: code,
+                rawName: rawName,
+                koName: toKoreanPartName(rawName, app.customDict),
+                price: price,
+                quoteQty: qty,
+                inQty: 0,
+                outQty: 0,
+                fileUrl: "",
+                fileName: "",
+                fileKind: ""
+              });
+            }
+          }
+        }
+
+        return {
+          carNo: detectedCarNo,
+          carModel: detectedModel,
+          quoteNo: detectedQuoteNo,
+          vendor: detectedVendor,
+          summary: detectedSummary,
+          items: items
+        };
+      }
+
+      function extractPdfAndAutoApply(fileName, dataUrl, fnCarNo) {
+        var activeRec = getCurrentCarRecord();
+        if (!window.pdfjsLib || !window.pdfjsLib.getDocument || String(dataUrl).indexOf("base64,") < 0) {
+          appendFallbackFileItem(activeRec, fileName, dataUrl, "pdf", "PDF 첨부");
+          addLog("PDF 자동기입 | " + (activeRec.meta.carNo || app.activeCarNo) + " | " + fileName + " 항목 추가됨");
+          saveApp(true);
+          render();
+          return;
+        }
+        var binary = atob(dataUrl.split(",")[1]);
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+
+        window.pdfjsLib.getDocument({ data: bytes }).promise.then(function (pdf) {
+          var pagePromises = [];
+          for (var p = 1; p <= pdf.numPages; p++) {
+            pagePromises.push(
+              pdf.getPage(p).then(function (page) {
+                return page.getTextContent().then(function (tc) {
+                  var arr = [];
+                  for (var k = 0; k < tc.items.length; k++) {
+                    var str = String(tc.items[k].str || "").trim();
+                    if (str) arr.push(str);
+                  }
+                  return arr;
+                });
+              })
+            );
+          }
+
+          return Promise.all(pagePromises).then(function (pagesArr) {
+            var allLines = [];
+            for (var pIdx = 0; pIdx < pagesArr.length; pIdx++) {
+              allLines = allLines.concat(pagesArr[pIdx]);
+            }
+
+            var extracted = parseQuoteFromTextLines(allLines, fnCarNo);
+            var rec = getCurrentCarRecord();
+            if (extracted.carNo) {
+              rec.meta.carNo = extracted.carNo;
+              app.activeCarNo = extracted.carNo;
+            }
+            if (extracted.carModel) rec.meta.carModel = extracted.carModel;
+            if (extracted.quoteNo) rec.meta.quoteNo = extracted.quoteNo;
+            if (extracted.vendor) rec.meta.vendor = extracted.vendor;
+
+            var targetRec = getCurrentCarRecord();
+            if (extracted.items && extracted.items.length > 0) {
+              for (var mIdx = 0; mIdx < extracted.items.length; mIdx++) {
+                extracted.items[mIdx].fileUrl = dataUrl;
+                extracted.items[mIdx].fileName = fileName;
+                extracted.items[mIdx].fileKind = "pdf";
+              }
+              targetRec.items = extracted.items;
+              addLog("PDF 견적 자동기입 완료 | " + targetRec.meta.carNo + " | " + fileName + " (" + extracted.items.length + "개 품목)");
+            } else {
+              appendFallbackFileItem(targetRec, fileName, dataUrl, "pdf", extracted.summary || "PDF 도면/문서");
+              addLog("PDF 도면/문서 자동기입 | " + targetRec.meta.carNo + " | " + fileName + " 표에 추가됨");
+            }
+
+            syncInputs();
+            saveApp(true);
+            render();
+          });
+        }).catch(function () {
+          var rec = getCurrentCarRecord();
+          appendFallbackFileItem(rec, fileName, dataUrl, "pdf", "PDF 도면/문서");
+          addLog("PDF 자동기입 | " + (rec.meta.carNo || app.activeCarNo) + " | " + fileName + " 표에 추가됨");
+          saveApp(true);
+          render();
+        });
+      }
+
       function recordAnyFile(file, targetItemId) {
         if (!file) return;
         var reader = new FileReader();
@@ -1009,13 +1168,20 @@ W/STRIP	PSA98000001	1	45000"></textarea>
             }
           } else {
             addLog("파일 자동기록 | " + carNo + " | " + fileName + " (" + ext + ", " + sizeText + ")");
-            appendFallbackFileItem(rec, fileName, dataUrl, kind, kind === "pdf" ? "PDF 문서/도면" : (kind === "image" ? "부품 사진" : "첨부 파일"));
           }
 
           rec.files.unshift(fileRecord);
           if (rec.files.length > 40) rec.files.pop();
-          saveApp(true);
+          saveApp(false);
           render();
+
+          if (!targetItemId && kind === "pdf") {
+            extractPdfAndAutoApply(fileName, dataUrl, fnCarMatch ? fnCarMatch[0] : "");
+          } else if (!targetItemId) {
+            appendFallbackFileItem(rec, fileName, dataUrl, kind, kind === "image" ? "부품 사진" : "첨부 파일");
+            saveApp(true);
+            render();
+          }
         };
         reader.readAsDataURL(file);
       }
