@@ -102,6 +102,9 @@ td.center,th.center{text-align:center;white-space:nowrap}
 #scanBar{display:none;border:2px solid #93c5fd;background:#eff6ff}
 body.scanonly #scanBar{display:block;position:sticky;top:0;z-index:20}
 body.scanonly .container>*:not(#scanBar):not(#scanPanel){display:none!important}
+body.scanonly.showlist .container>.showable{display:block!important}
+body.scanonly .showable .table-wrap{max-height:60vh}
+body.scanonly .showable .btn-group{gap:6px}
 body.scanonly .scan-panel>.sub:not(#scanCarLbl){display:none}
 body.scanonly .scan-modes label.mode{padding:14px 12px;font-size:15px}
 body.scanonly .scan-input{font-size:18px}
@@ -175,11 +178,12 @@ body.scanonly #photoChips .chip{font-size:15px;padding:10px 12px}
 <div class="container">
  <div class="header">
  <div>
- <h1>부품 입출고 관리 시스템 v2</h1>
+ <h1>부품 입출고 관리 시스템 v2 <span id="verTag" class="pill" style="vertical-align:middle">v7 · 선택삭제</span></h1>
  <div class="sub">차량별 관리 · 공급처(청주 BYD / 대전 BYD / 대전 지프) · 구글 시트 저장 · 엑셀 실시간 새로고침 · 바코드 스캔 연동</div>
  </div>
  <div class="btn-group">
  <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" style="display:none" />
+ <button id="btnRefreshApp" type="button" title="저장된 옛 화면(캐시)을 지우고 최신 버전을 다시 불러옵니다">🔄 최신 버전으로 새로고침</button>
  <button id="btnScanOnly" type="button" title="휴대폰을 스캐너 전용으로 사용: 스캔 즉시 시트에 저장되고 PC 화면에 실시간 반영">📱 스캔 전용 모드</button>
  <button id="btnToggleParser" class="primary" type="button">일괄 등록</button>
  <button id="btnBulkDeleteParts" class="danger" type="button">일괄 삭제</button>
@@ -263,8 +267,9 @@ body.scanonly #photoChips .chip{font-size:15px;padding:10px 12px}
     <div class="stock-sum" id="stockSum"></div>
   </div>
   <div class="panel" id="scanBar">
-    <div class="row"><strong>📱 스캔</strong><span id="scanCnt" class="pill">오늘 0건</span><label class="pill" style="display:inline-flex;gap:4px;align-items:center;margin:0"><input id="camAuto" type="checkbox" style="width:auto;margin:0" /> 시작 시 실시간 카메라</label><select id="scanCarSel" style="flex:1;min-width:150px"></select><button id="btnExitScanOnly" class="small" type="button">전체 화면</button></div>
+    <div class="row"><strong>📱 스캔</strong><span id="scanCnt" class="pill">오늘 0건</span><label class="pill" style="display:inline-flex;gap:4px;align-items:center;margin:0"><input id="camAuto" type="checkbox" style="width:auto;margin:0" /> 시작 시 실시간 카메라</label><select id="scanCarSel" style="flex:1;min-width:150px"></select><button id="btnScanList" class="small" type="button">📋 목록·삭제</button><button id="btnExitScanOnly" class="small" type="button">전체 화면</button></div>
     <div id="scanSyncLbl" class="sub">스캔하면 바로 구글 시트에 저장됩니다.</div>
+    <div class="sub" style="margin-top:4px">버전 v7 (선택삭제 포함) · <a href="#" id="lnkRefreshApp">최신 버전으로 새로고침</a></div>
   </div>
   <div class="panel scan-panel" id="scanPanel">
     <div class="panel-head-row">
@@ -335,7 +340,7 @@ body.scanonly #photoChips .chip{font-size:15px;padding:10px 12px}
  </div>
  <div id="fileGallery" class="file-gallery"></div>
  </div>
- <div class="panel">
+ <div class="panel showable" id="itemsPanel">
  <div class="panel-head-row">
  <h2>부품 입출고 내역</h2>
  <div class="btn-group">
@@ -344,6 +349,7 @@ body.scanonly #photoChips .chip{font-size:15px;padding:10px 12px}
  <button id="btnBulkIn" class="small primary" type="button">선택 일괄 입고</button>
  <button id="btnBulkOut" class="small warn" type="button">선택 일괄 출고</button>
  <button id="btnSelNone" class="small" type="button">선택 해제</button>
+ <button id="btnDeleteSelected" class="small danger" type="button">선택 삭제</button>
  <button id="btnBulkDeletePartsInline" class="small danger" type="button">일괄 삭제</button>
  </div>
  </div>
@@ -987,6 +993,21 @@ function retranslateAll() {
  rec().items.forEach(function (it) { it.koName = toKoreanPartName(it.rawName, app.customDict); });
  addLog("전체 품목 한글명 재변환 완료"); changed(); render();
 }
+function deleteItems(list) {
+ var r = rec();
+ if (!list.length) { alert("삭제할 품목을 표 왼쪽 체크박스로 선택하세요. (맨 위 체크박스 = 전체 선택)"); return; }
+ var names = list.slice(0, 8).map(function (it) { return "- " + it.code + "  " + (it.koName || it.rawName); }).join("\n") + (list.length > 8 ? "\n… 외 " + (list.length - 8) + "건" : "");
+ var used = list.filter(function (it) { return it.inQty || it.outQty; }).length;
+ var warn = used ? "\n\n⚠ 입고/출고 수량이 있는 품목 " + used + "건 포함 (삭제하면 그 수량 기록도 사라집니다)" : "";
+ var sync = app.autoSync ? "\n(자동 저장이 켜져 있어 구글 시트에서도 삭제됩니다.)" : "";
+ if (!confirm("차량(" + r.meta.carNo + ")에서 선택한 " + list.length + "건을 삭제합니다.\n\n" + names + warn + sync + "\n\n계속할까요?")) return;
+ var ids = {}; list.forEach(function (it) { ids[it.id] = 1; });
+ r.items = r.items.filter(function (it) { return !ids[it.id]; });
+ selected = {};
+ if (!r.items.length) r.allowEmptyOnce = true;
+ addLog("부품 선택 삭제 " + list.length + "건: " + list.slice(0, 5).map(function (it) { return it.code; }).join(", ") + (list.length > 5 ? " 외" : ""));
+ changed(); render();
+}
 function bulkDeleteParts() {
  var r = rec(), n = r.items.length;
  if (!n) { alert("삭제할 부품 항목이 없습니다."); return; }
@@ -1356,7 +1377,8 @@ function render() {
  '<td class="center"><button class="small primary" type="button" data-action="in" data-id="' + id + '">입고</button> ' +
  '<button class="small warn" type="button" data-action="out" data-id="' + id + '">출고</button> ' +
  '<button class="small" type="button" data-action="file" data-id="' + id + '">파일첨부</button> ' +
- '<button class="small" type="button" data-action="edit" data-id="' + id + '">한글수정</button></td></tr>';
+ '<button class="small" type="button" data-action="edit" data-id="' + id + '">한글수정</button> ' +
+ '<button class="small danger" type="button" data-action="del" data-id="' + id + '">삭제</button></td></tr>';
  });
  tb.innerHTML = h || '<tr><td colspan="12" class="sub">등록된 부품이 없습니다. [일괄 등록] 또는 PDF를 첨부하세요.</td></tr>';
  $("kpiQuoteLabel").textContent = "견적 부품 총액 (" + (m === 1 ? "VAT 별도" : "VAT 10% 포함") + ")";
@@ -1815,7 +1837,17 @@ function setScanOnly(on, startCamera) {
   persist(); refreshScanBar(); updateScanUi();
   if (on) { keepAwake(); if (startCamera) { scanState.vinArmed = false; try { startCam(); } catch (e) {} } window.scrollTo(0, 0); }
 }
+function refreshApp() {
+  var done = function () { var u = location.pathname + "?v=" + Date.now() + (/[?&]scan=1\b/.test(location.search) ? "&scan=1" : "") + (/[?&]admin=1\b/.test(location.search) ? "&admin=1" : ""); location.replace(u); };
+  var jobs = [];
+  try { if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+  try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+  Promise.all(jobs).then(done, done);
+  setTimeout(done, 2500);
+}
 function bindRealtime() {
+  $("btnRefreshApp").addEventListener("click", refreshApp);
+  $("lnkRefreshApp").addEventListener("click", function (e) { e.preventDefault(); refreshApp(); });
   $("pollSec").value = String(app.pollSec || 5);
   $("pollSec").addEventListener("change", function (e) { app.pollSec = Number(e.target.value) || 5; persist(); });
   $("btnScanOnly").addEventListener("click", function () { try { sessionStorage.removeItem("fullMode"); } catch (e) {} setScanOnly(true, true); });
@@ -2278,6 +2310,8 @@ document.addEventListener("DOMContentLoaded", function () {
  $("btnBulkDeleteParts").addEventListener("click", bulkDeleteParts);
  $("btnBulkDeletePartsInline").addEventListener("click", bulkDeleteParts);
  $("btnBulkIn").addEventListener("click", bulkIn);
+ $("btnDeleteSelected").addEventListener("click", function () { deleteItems(selectedItems()); });
+ $("btnScanList").addEventListener("click", function () { var on = !document.body.classList.contains("showlist"); document.body.classList.toggle("showlist", on); $("btnScanList").textContent = on ? "📋 목록 닫기" : "📋 목록·삭제"; if (on) { var p = $("itemsPanel"); if (p && p.scrollIntoView) p.scrollIntoView(); } });
  $("btnBulkOut").addEventListener("click", bulkOut);
  $("btnSelNone").addEventListener("click", function () { selected = {}; render(); });
  $("selAll").addEventListener("change", function (e) { selected = {}; if (e.target.checked) rec().items.forEach(function (it) { selected[it.id] = true; }); render(); });
@@ -2320,7 +2354,7 @@ document.addEventListener("DOMContentLoaded", function () {
  while (t && t !== this) {
  if (t.tagName === "BUTTON" && t.getAttribute("data-action")) {
  var a = t.getAttribute("data-action"), id = t.getAttribute("data-id");
- if (a === "in") handleIn(id); else if (a === "out") handleOut(id); else if (a === "edit") editKoName(id);
+ if (a === "in") handleIn(id); else if (a === "out") handleOut(id); else if (a === "edit") editKoName(id); else if (a === "del") { var one = rec().items.filter(function (x) { return x.id === id; }); deleteItems(one); }
  else if (a === "file") { pendingItem = id; $("itemAnyFileInput").click(); }
  break;
  }
