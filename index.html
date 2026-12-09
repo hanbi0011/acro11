@@ -145,6 +145,16 @@ body.scanonly #scanMsg{order:4;font-size:20px;line-height:1.35;padding:16px 14px
 body.scanonly #scanReg{order:5}
 body.scanonly #scanHist{order:6;color:#94a3b8}
 body.scanonly #scanHist .h{border-color:#1e293b}
+
+#btnScanPhoto{font-weight:700}
+body.scanonly #scanPanel .panel-head-row .btn-group{flex-direction:column;align-items:stretch!important;gap:8px}
+body.scanonly #btnScanPhoto{font-size:20px;padding:18px 16px;width:100%;border-radius:12px}
+body.scanonly #btnScanCam{background:#1e293b;color:#e2e8f0;border-color:#334155}
+#photoStatus{margin-top:6px;color:#4b5563}
+body.scanonly #photoStatus{order:4;color:#94a3b8}
+body.scanonly #photoChips{order:4}
+#photoChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+body.scanonly #photoChips .chip{font-size:15px;padding:10px 12px}
 .hidden{display:none}
 .modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
 .modal-backdrop.hidden{display:none}
@@ -248,13 +258,13 @@ body.scanonly #scanHist .h{border-color:#1e293b}
     <div class="stock-sum" id="stockSum"></div>
   </div>
   <div class="panel" id="scanBar">
-    <div class="row"><strong>📱 스캔</strong><span id="scanCnt" class="pill">오늘 0건</span><select id="scanCarSel" style="flex:1;min-width:150px"></select><button id="btnExitScanOnly" class="small" type="button">전체 화면</button></div>
+    <div class="row"><strong>📱 스캔</strong><span id="scanCnt" class="pill">오늘 0건</span><label class="pill" style="display:inline-flex;gap:4px;align-items:center;margin:0"><input id="camAuto" type="checkbox" style="width:auto;margin:0" /> 시작 시 실시간 카메라</label><select id="scanCarSel" style="flex:1;min-width:150px"></select><button id="btnExitScanOnly" class="small" type="button">전체 화면</button></div>
     <div id="scanSyncLbl" class="sub">스캔하면 바로 구글 시트에 저장됩니다.</div>
   </div>
   <div class="panel scan-panel" id="scanPanel">
     <div class="panel-head-row">
       <h2>바코드 스캔 등록 · 입출고</h2>
-      <div class="btn-group" style="align-items:center"><label style="display:flex;align-items:center;gap:6px;margin:0;color:var(--text);font-size:12px"><input id="ocrAuto" type="checkbox" /> 카메라 스캔 시 부품명도 자동 인식(OCR)</label><button id="btnScanCam" type="button" class="small primary">카메라로 스캔</button></div>
+      <div class="btn-group" style="align-items:center"><label style="display:flex;align-items:center;gap:6px;margin:0;color:var(--text);font-size:12px"><input id="ocrAuto" type="checkbox" /> 카메라 스캔 시 부품명도 자동 인식(OCR)</label><button id="btnScanPhoto" type="button" class="primary">📸 사진으로 스캔</button><input id="scanPhotoFile" type="file" accept="image/*" capture="environment" style="display:none" /><button id="btnScanCam" type="button" class="small">실시간 카메라로 스캔</button></div>
     </div>
     <div class="sub" style="margin:-6px 0 10px">USB/블루투스 바코드 스캐너는 키보드처럼 동작합니다. 아래 칸을 클릭(또는 화면 빈 곳에 포커스)한 뒤 바코드를 스캔하세요. 영문(한/영 전환 OFF) 상태에서 사용하세요.</div>
     <div class="scan-modes" id="scanModes">
@@ -268,6 +278,7 @@ body.scanonly #scanHist .h{border-color:#1e293b}
       <div><button id="btnScanGo" type="button" class="primary">처리</button></div>
     </div>
     <div class="sub" style="margin-top:8px">처리 대상 차량: <strong id="scanCarLbl"></strong> (차량을 바꾸려면 위 '저장된 차량 전환' 사용)</div>
+    <div id="photoStatus" class="sub"></div><div id="photoChips"></div>
     <div id="scanMsg" class="scan-msg">대기 중 · 스캔하면 결과가 여기에 표시됩니다.</div>
     <div id="scanReg" class="scan-reg hidden">
       <div style="font-weight:700;margin-bottom:8px">등록되지 않은 품번입니다. 신규 등록할까요?</div>
@@ -1801,8 +1812,112 @@ function bindRealtime() {
   $("btnExitScanOnly").addEventListener("click", function () { try { sessionStorage.setItem("fullMode", "1"); } catch (e) {} });
   app.scanOnly = /[?&]scan=1\b/.test(q) || (IS_PHONE && !wantFull);   /* 휴대폰은 기본이 스캔 화면 (전체 화면은 '전체 화면' 버튼 또는 ?admin=1) */
   bindScanFirst();
-  if (app.scanOnly) { setScanOnly(true, false); if (IS_PHONE && sheetConfigOk(true)) setTimeout(function () { scanState.vinArmed = false; startCam(); }, 300); }
+  if (app.scanOnly) { setScanOnly(true, false); if (IS_PHONE && app.camAuto === true && sheetConfigOk(true)) setTimeout(function () { scanState.vinArmed = false; startCam(); }, 300); }
   (function loop() { setTimeout(function () { try { pollSheet(); } catch (e) {} loop(); }, Math.max(2, Number(app.pollSec) || 5) * 1000); })();
+}
+
+/* ================= 사진으로 스캔 ================= */
+function copyCanvas(cv, scale, rot, enhance) {
+  var w = Math.max(1, Math.round(cv.width * scale)), h = Math.max(1, Math.round(cv.height * scale));
+  var o = document.createElement("canvas"), x;
+  o.width = rot ? h : w; o.height = rot ? w : h; x = o.getContext("2d");
+  if (rot) { x.translate(o.width, 0); x.rotate(Math.PI / 2); }
+  x.drawImage(cv, 0, 0, w, h);
+  return enhance ? enhanceForOcr(o) : o;
+}
+function zxDecodeCanvas(cv) {
+  try {
+    var Z = window.ZXing, hints = new Map(), F = Z.BarcodeFormat;
+    hints.set(Z.DecodeHintType.TRY_HARDER, true);
+    hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.QR_CODE, F.DATA_MATRIX, F.CODABAR, F.PDF_417]);
+    var rd = new Z.MultiFormatReader(); rd.setHints(hints);
+    return rd.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText() || "";
+  } catch (e) { return ""; }
+}
+/* 사진 1장에서 바코드를 모두 찾음: 원본 → 흑백 대비 → 축소 → 90도 회전 순으로 시도 */
+function decodeStill(cv) {
+  var variants = [function () { return cv; }, function () { return copyCanvas(cv, 1, false, true); }, function () { return copyCanvas(cv, 0.5, false, false); }, function () { return copyCanvas(cv, 1, true, false); }, function () { return copyCanvas(cv, 0.6, true, true); }];
+  var hasBD = "BarcodeDetector" in window, found = [];
+  function add(t) { t = String(t || "").trim(); if (t && found.indexOf(t) < 0) found.push(t); }
+  function viaBD(v) { if (!hasBD) return Promise.resolve(); try { return new window.BarcodeDetector().detect(v).then(function (r) { (r || []).forEach(function (b) { add(b.rawValue); }); }, function () {}); } catch (e) { return Promise.resolve(); } }
+  var chain = Promise.resolve();
+  variants.forEach(function (mk) { chain = chain.then(function () { if (found.length) return; return viaBD(mk()); }); });
+  return chain.then(function () {
+    if (found.length) return found;
+    return (window.ZXing ? Promise.resolve() : Promise.race([loadZXing().catch(function () {}), new Promise(function (r) { setTimeout(r, 8000); })])).then(function () {
+      if (!window.ZXing) return found;
+      var p = Promise.resolve();
+      variants.forEach(function (mk) { p = p.then(function () { if (found.length) return; return new Promise(function (r) { setTimeout(function () { add(zxDecodeCanvas(mk())); r(); }, 0); }); }); });
+      return p.then(function () { return found; });
+    });
+  });
+}
+function pickPhotoCode(codes) {
+  var r = rec(), i;
+  for (i = 0; i < codes.length; i++) if (findByScan(r, parseBarcodePayload(codes[i]).code)) return codes[i];
+  for (i = 0; i < codes.length; i++) if (findInOtherCars(parseBarcodePayload(codes[i]).code)) return codes[i];
+  return codes[0];
+}
+function photoCodeTokens(lines) {     /* 바코드를 못 읽었을 때: 라벨에 인쇄된 글자에서 품번처럼 보이는 것을 후보로 */
+  var out = [], seen = {};
+  (lines || []).forEach(function (ln) {
+    String((ln && ln.text) || ln || "").toUpperCase().replace(/[^A-Z0-9\- ]/g, " ").split(/\s+/).forEach(function (t) {
+      t = t.replace(/^-+|-+$/g, "");
+      if (t.length >= 6 && /\d/.test(t) && !seen[t]) { seen[t] = 1; out.push(t); }
+    });
+  });
+  return out.slice(0, 6);
+}
+function renderPhotoChips(codes, label) {
+  var box = $("photoChips"); if (!box) return;
+  box.innerHTML = codes.map(function (c) { return '<button type="button" class="chip" data-photo-code="' + escapeHtml(c) + '">' + escapeHtml(label ? label + " " + c : c) + "</button>"; }).join("");
+}
+var photoBusy = false;
+function photoScan(file) {
+  if (photoBusy) { setOcrStatus("photoStatus", "이전 사진을 처리 중입니다. 잠시 후 다시 찍어 주세요."); return; }
+  photoBusy = true; renderPhotoChips([]);
+  var msg = $("scanMsg"); msg.textContent = "사진에서 바코드를 찾는 중…"; msg.className = "scan-msg";
+  setOcrStatus("photoStatus", "");
+  var done = function () { photoBusy = false; };
+  fileToCanvasW(file, 2200).then(function (cv) {
+    return decodeStill(cv).then(function (codes) {
+      if (codes.length) {
+        var pick = pickPhotoCode(codes), pay = parseBarcodePayload(pick), known = findByScan(rec(), pay.code) || findInOtherCars(pay.code);
+        scanState.ocrSnap = (app.ocrAuto !== false && !known) ? cv : null;
+        $("scanInput").value = pick; processScan(pick);
+        var others = codes.filter(function (c) { return c !== pick; });
+        if (others.length) { setOcrStatus("photoStatus", "사진에 바코드가 " + codes.length + "개 있었습니다. 다른 걸 처리하려면 아래를 누르세요."); renderPhotoChips(others); }
+        return;
+      }
+      scanMsg("바코드를 찾지 못했습니다. 바코드가 크게 선명하게 나오도록(반사 없이, 가까이) 다시 찍어 주세요.", "warn");
+      if (typeof window.Tesseract === "undefined" && !ocrState.worker) setOcrStatus("photoStatus", "글자로 품번 후보를 찾는 중… (처음 1회는 인식 데이터를 내려받습니다)");
+      else setOcrStatus("photoStatus", "글자로 품번 후보를 찾는 중…");
+      return getOcrWorker("eng").then(function (w) { return w.recognize(enhanceForOcr(copyCanvas(cv, 1, false, false))); }).then(function (r) {
+        var d = (r && r.data) || {}, lines = (d.lines && d.lines.length) ? d.lines : String(d.text || "").split(/\r?\n/).map(function (t) { return { text: t }; });
+        var cands = photoCodeTokens(lines);
+        if (cands.length) { setOcrStatus("photoStatus", "라벨 글자에서 찾은 품번 후보입니다. 맞는 것을 누르세요 (글자 인식이라 틀릴 수 있음)."); renderPhotoChips(cands); }
+        else setOcrStatus("photoStatus", "품번 후보도 찾지 못했습니다. 위 입력칸에 품번을 직접 입력하세요.");
+      }, function () { setOcrStatus("photoStatus", "글자 인식을 불러오지 못했습니다 (인터넷 확인). 품번을 직접 입력하세요."); });
+    });
+  }).then(done, function (e) { done(); scanMsg("사진을 읽지 못했습니다: " + ((e && e.message) || ""), "err"); });
+}
+function fileToCanvasW(file, maxW) {
+  return new Promise(function (res, rej) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () { var cv = captureCanvas(img, maxW); URL.revokeObjectURL(url); if (cv) res(cv); else rej(new Error("이미지를 읽지 못했습니다.")); };
+    img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("이미지를 읽지 못했습니다.")); };
+    img.src = url;
+  });
+}
+function bindPhotoScan() {
+  $("btnScanPhoto").addEventListener("click", function () { scanState.vinArmed = false; $("scanPhotoFile").click(); });
+  $("scanPhotoFile").addEventListener("change", function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) photoScan(f); });
+  $("photoChips").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-photo-code]") : null; if (!b) return;
+    var code = b.getAttribute("data-photo-code"); renderPhotoChips([]); setOcrStatus("photoStatus", ""); $("scanInput").value = code; processScan(code);
+  });
+  $("camAuto").checked = app.camAuto === true;
+  $("camAuto").addEventListener("change", function () { app.camAuto = $("camAuto").checked; persist(); });
 }
 /* ----- 스캔 피드백/카운터/조명/확대 ----- */
 (function () {
@@ -1843,7 +1958,7 @@ function bindScanFirst() {
     c.track.applyConstraints({ advanced: [{ zoom: lv[c.zoomLv] }] }).catch(function () {});
     $("btnZoom").textContent = "🔍 x" + (Math.round(lv[c.zoomLv] / mn * 10) / 10);
   });
-  showScanCount();
+  showScanCount(); bindPhotoScan();
 }
 /* ================= 차대번호(VIN) ================= */
 function normVin(v) { return String(v || "").toUpperCase().replace(/[\s\-]/g, ""); }
@@ -2028,7 +2143,7 @@ function startCam() {
   var video = $("scanVideo"), c = { running: true, lastCode: "", lastT: 0, lastSeen: 0, stream: null, timer: null, zx: null, track: null };
   scanState.cam = c;
   if (!("BarcodeDetector" in window)) loadZXing().catch(function () {});   /* 내장 인식기가 없는 폰(아이폰 등)은 미리 내려받아 둠 */
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false }).then(function (stream) {
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false }).then(function (stream) {
     if (scanState.cam !== c) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
     c.stream = stream; video.srcObject = stream; var pp = video.play(); if (pp && pp.catch) pp.catch(function () {});
     setupCamControls(c, stream);
@@ -2042,7 +2157,7 @@ function startCam() {
           if (video.readyState < 2) { c.timer = setTimeout(loop, 60); return; }
           det.detect(video).then(function (codes) {
             if (codes && codes.length) onCamCode(codes[0].rawValue);
-          }).catch(function () {}).then(function () { if (c.running) c.timer = setTimeout(loop, 35); });
+          }).catch(function () {}).then(function () { if (c.running) c.timer = setTimeout(loop, 60); });
         };
         loop();
       };
