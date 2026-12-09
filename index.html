@@ -151,6 +151,11 @@ body.scanonly #scanPanel .panel-head-row .btn-group{flex-direction:column;align-
 body.scanonly #btnScanPhoto{font-size:20px;padding:18px 16px;width:100%;border-radius:12px}
 body.scanonly #btnScanCam{background:#1e293b;color:#e2e8f0;border-color:#334155}
 #photoStatus{margin-top:6px;color:#4b5563}
+#photoPick{margin-top:10px}
+#photoPick input{margin-bottom:4px}
+body.scanonly #photoPick{order:5}
+body.scanonly #photoPick input{font-size:18px}
+body.scanonly #photoPick .chip{font-size:15px;padding:10px 12px}
 body.scanonly #photoStatus{order:4;color:#94a3b8}
 body.scanonly #photoChips{order:4}
 #photoChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -280,6 +285,15 @@ body.scanonly #photoChips .chip{font-size:15px;padding:10px 12px}
     <div class="sub" style="margin-top:8px">처리 대상 차량: <strong id="scanCarLbl"></strong> (차량을 바꾸려면 위 '저장된 차량 전환' 사용)</div>
     <div id="photoStatus" class="sub"></div><div id="photoChips"></div>
     <div id="scanMsg" class="scan-msg">대기 중 · 스캔하면 결과가 여기에 표시됩니다.</div>
+    <div id="photoPick" class="scan-reg hidden">
+      <div style="font-weight:700;margin-bottom:8px">사진에서 읽은 글자 — 품번과 부품명을 고르세요</div>
+      <label for="ppCode">품번</label><input id="ppCode" placeholder="후보를 누르거나 직접 입력" autocomplete="off" />
+      <div id="ppCodeChips" class="ocr-chips"></div>
+      <label for="ppName" style="margin-top:8px;display:block">부품명 (신규 품번일 때 등록됩니다)</label><input id="ppName" placeholder="후보를 누르거나 직접 입력" autocomplete="off" />
+      <div id="ppNameChips" class="ocr-chips"></div>
+      <div id="ppStatus" class="sub" style="margin:6px 0"></div>
+      <div class="btn-group"><button id="btnPpOk" type="button" class="success">이 내용으로 처리</button><button id="btnPpCancel" type="button">취소</button></div>
+    </div>
     <div id="scanReg" class="scan-reg hidden">
       <div style="font-weight:700;margin-bottom:8px">등록되지 않은 품번입니다. 신규 등록할까요?</div>
       <div class="scan-reg-grid">
@@ -1872,10 +1886,36 @@ function renderPhotoChips(codes, label) {
   var box = $("photoChips"); if (!box) return;
   box.innerHTML = codes.map(function (c) { return '<button type="button" class="chip" data-photo-code="' + escapeHtml(c) + '">' + escapeHtml(label ? label + " " + c : c) + "</button>"; }).join("");
 }
+
+/* 바코드를 못 읽었을 때: 사진의 글자에서 품번 후보 + 부품명 후보를 함께 보여주고 각각 고르게 함 */
+function openPhotoPick(cv) {
+  $("photoPick").classList.remove("hidden"); $("ppCode").value = ""; $("ppName").value = "";
+  renderOcrChips("ppCodeChips", [], "ppCode"); renderOcrChips("ppNameChips", [], "ppName");
+  setOcrStatus("ppStatus", "글자 인식 준비 중… (처음 1회는 인식 데이터를 내려받습니다)");
+  var lang = ($("ocrLang") && $("ocrLang").value) || "eng+kor";
+  ocrState.onProg = function (m) { if (m && m.status) setOcrStatus("ppStatus", (m.status === "recognizing text" ? "글자 인식 중… " : "준비 중… ") + (m.progress != null ? Math.round(m.progress * 100) + "%" : "")); };
+  getOcrWorker(lang).then(function (w) { return w.recognize(enhanceForOcr(copyCanvas(cv, 1, false, false))); }).then(function (r) {
+    var d = (r && r.data) || {}, lines = (d.lines && d.lines.length) ? d.lines.map(function (l) { return { text: l.text, confidence: l.confidence }; }) : String(d.text || "").split(/\r?\n/).map(function (t) { return { text: t }; });
+    var codes = photoCodeTokens(lines), names = nameCandidates(lines, codes[0] || "");
+    renderOcrChips("ppCodeChips", codes, "ppCode"); renderOcrChips("ppNameChips", names, "ppName");
+    if (codes.length && !$("ppCode").value) $("ppCode").value = codes[0];
+    if (names.length && !$("ppName").value) $("ppName").value = names[0];
+    setOcrStatus("ppStatus", (codes.length || names.length) ? "맨 위 후보를 미리 채웠습니다. 틀리면 후보를 누르거나 직접 고치세요 (글자 인식이라 틀릴 수 있음)." : "읽을 수 있는 글자를 찾지 못했습니다. 직접 입력하세요.");
+  }, function () { setOcrStatus("ppStatus", "글자 인식을 불러오지 못했습니다 (인터넷 확인). 직접 입력하세요."); });
+}
+function closePhotoPick() { $("photoPick").classList.add("hidden"); setOcrStatus("ppStatus", ""); }
+(function () {
+  var _ps = processScan;
+  processScan = function (raw) {
+    var fn = scanState.forceName || ""; scanState.forceName = "";
+    _ps(raw);
+    if (fn && !$("scanReg").classList.contains("hidden") && !$("regName").value.trim()) { $("regName").value = fn; ocrState.regTouched = true; setOcrStatus("ocrStatus", "고른 부품명을 입력했습니다."); }
+  };
+})();
 var photoBusy = false;
 function photoScan(file) {
   if (photoBusy) { setOcrStatus("photoStatus", "이전 사진을 처리 중입니다. 잠시 후 다시 찍어 주세요."); return; }
-  photoBusy = true; renderPhotoChips([]);
+  photoBusy = true; renderPhotoChips([]); closePhotoPick();
   var msg = $("scanMsg"); msg.textContent = "사진에서 바코드를 찾는 중…"; msg.className = "scan-msg";
   setOcrStatus("photoStatus", "");
   var done = function () { photoBusy = false; };
@@ -1892,12 +1932,9 @@ function photoScan(file) {
       scanMsg("바코드를 찾지 못했습니다. 바코드가 크게 선명하게 나오도록(반사 없이, 가까이) 다시 찍어 주세요.", "warn");
       if (typeof window.Tesseract === "undefined" && !ocrState.worker) setOcrStatus("photoStatus", "글자로 품번 후보를 찾는 중… (처음 1회는 인식 데이터를 내려받습니다)");
       else setOcrStatus("photoStatus", "글자로 품번 후보를 찾는 중…");
-      return getOcrWorker("eng").then(function (w) { return w.recognize(enhanceForOcr(copyCanvas(cv, 1, false, false))); }).then(function (r) {
-        var d = (r && r.data) || {}, lines = (d.lines && d.lines.length) ? d.lines : String(d.text || "").split(/\r?\n/).map(function (t) { return { text: t }; });
-        var cands = photoCodeTokens(lines);
-        if (cands.length) { setOcrStatus("photoStatus", "라벨 글자에서 찾은 품번 후보입니다. 맞는 것을 누르세요 (글자 인식이라 틀릴 수 있음)."); renderPhotoChips(cands); }
-        else setOcrStatus("photoStatus", "품번 후보도 찾지 못했습니다. 위 입력칸에 품번을 직접 입력하세요.");
-      }, function () { setOcrStatus("photoStatus", "글자 인식을 불러오지 못했습니다 (인터넷 확인). 품번을 직접 입력하세요."); });
+      setOcrStatus("photoStatus", "");
+      openPhotoPick(cv);
+      return;
     });
   }).then(done, function (e) { done(); scanMsg("사진을 읽지 못했습니다: " + ((e && e.message) || ""), "err"); });
 }
@@ -1916,6 +1953,12 @@ function bindPhotoScan() {
     var b = e.target.closest ? e.target.closest("[data-photo-code]") : null; if (!b) return;
     var code = b.getAttribute("data-photo-code"); renderPhotoChips([]); setOcrStatus("photoStatus", ""); $("scanInput").value = code; processScan(code);
   });
+  $("btnPpOk").addEventListener("click", function () {
+    var code = $("ppCode").value.trim(), name = $("ppName").value.trim();
+    if (!code) { alert("품번을 고르거나 입력하세요."); $("ppCode").focus(); return; }
+    closePhotoPick(); scanState.ocrSnap = null; scanState.forceName = name; $("scanInput").value = code; processScan(code);
+  });
+  $("btnPpCancel").addEventListener("click", closePhotoPick);
   $("camAuto").checked = app.camAuto === true;
   $("camAuto").addEventListener("change", function () { app.camAuto = $("camAuto").checked; persist(); });
 }
