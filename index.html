@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex,nofollow" />
+<meta name="mobile-web-app-capable" content="yes" />
 <title>부품 입출고 관리 시스템 (차량별 · 구글 시트 · 엑셀 · 바코드 연동)</title>
 <style>
 :root{--bg:#f4f6f9;--card:#fff;--text:#1f2937;--muted:#6b7280;--primary:#2563eb;--primary-h:#1d4ed8;--green:#059669;--amber:#d97706;--red:#dc2626;--border:#e5e7eb}
@@ -83,6 +85,11 @@ td.center,th.center{text-align:center;white-space:nowrap}
 .scan-cam .cam-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#e2e8f0;font-size:12px;margin-top:8px}
 .scan-hist{margin-top:10px;font-size:12px;color:#374151;max-height:150px;overflow:auto}
 .scan-hist .h{padding:4px 0;border-bottom:1px dashed #e5e7eb}
+.ocr-box{margin:8px 0 10px;padding:8px 10px;border:1px dashed #93c5fd;border-radius:8px;background:#eff6ff}
+.ocr-box select{width:auto}
+.ocr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{padding:4px 10px;border-radius:999px;font-size:12px;background:#fff;border:1px solid #93c5fd;color:#1d4ed8}
+.chip:hover{background:#dbeafe}
 
 .stock-panel{border:2px solid #a7f3d0;background:#f7fffb}
 .stock-grid{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(150px,1fr) minmax(170px,1.4fr) minmax(110px,.8fr) 90px auto;gap:10px;align-items:end;margin-top:10px}
@@ -90,6 +97,18 @@ td.center,th.center{text-align:center;white-space:nowrap}
 .stock-sum table{font-size:12px}
 .stock-sum tr.on td{background:#ecfdf5}
 @media(max-width:900px){.stock-grid{grid-template-columns:1fr 1fr}}
+
+/* ===== 스캔 전용 모드 (휴대폰) ===== */
+#scanBar{display:none;border:2px solid #93c5fd;background:#eff6ff}
+body.scanonly #scanBar{display:block;position:sticky;top:0;z-index:20}
+body.scanonly .container>*:not(#scanBar):not(#scanPanel){display:none!important}
+body.scanonly .scan-panel>.sub:not(#scanCarLbl){display:none}
+body.scanonly .scan-modes label.mode{padding:14px 12px;font-size:15px}
+body.scanonly .scan-input{font-size:18px}
+body.scanonly #scanCarSel{font-size:16px;padding:10px}
+#scanBar .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#scanSyncLbl{margin-top:6px}
+#scanSyncLbl.ok{color:#047857}#scanSyncLbl.err{color:#b91c1c}
 .hidden{display:none}
 .modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
 .modal-backdrop.hidden{display:none}
@@ -110,6 +129,7 @@ td.center,th.center{text-align:center;white-space:nowrap}
  </div>
  <div class="btn-group">
  <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" style="display:none" />
+ <button id="btnScanOnly" type="button" title="휴대폰을 스캐너 전용으로 사용: 스캔 즉시 시트에 저장되고 PC 화면에 실시간 반영">📱 스캔 전용 모드</button>
  <button id="btnToggleParser" class="primary" type="button">일괄 등록</button>
  <button id="btnBulkDeleteParts" class="danger" type="button">일괄 삭제</button>
  <button id="btnRetranslate" type="button">전체 한글명 재변환</button>
@@ -137,6 +157,7 @@ td.center,th.center{text-align:center;white-space:nowrap}
  <button id="btnPullSheet" type="button">시트에서 불러오기</button>
  <button id="btnCopyExcelLink" type="button">엑셀용 CSV 링크 복사</button>
  <button id="btnDeleteEmptyCars" class="danger" type="button" title="부품이 하나도 없는 차량/차종 재고를 목록에서 삭제합니다">빈 차량 삭제</button>
+ <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--text)">실시간 갱신 <select id="pollSec" style="width:auto"><option value="3">3초</option><option value="5">5초</option><option value="15">15초</option><option value="60">60초</option></select></label>
  <label class="chk"><input id="autoSync" type="checkbox" /> 변경 시 자동 저장 (공용 사용 시 켜 두세요)</label>
  <span id="syncStatus" class="status">동기화 상태: 대기</span>
  </div>
@@ -185,13 +206,19 @@ td.center,th.center{text-align:center;white-space:nowrap}
       <div><label for="stkQty">보유 수량</label><input id="stkQty" type="number" min="1" step="1" value="1" /></div>
       <div><button id="btnStkAdd" class="success" type="button">재고 추가</button></div>
     </div>
+    <div class="btn-group" style="margin-top:8px;align-items:center"><button id="btnStkOcr" class="small" type="button">📷 라벨 사진으로 품번·부품명 인식</button><input id="stkOcrFile" type="file" accept="image/*" capture="environment" style="display:none" /><span id="stkOcrStatus" class="sub" style="margin:0"></span></div>
+    <div id="stkOcrChips" class="ocr-chips"></div>
     <div id="stkMsg" class="sub" style="margin-top:8px"></div>
     <div class="stock-sum" id="stockSum"></div>
+  </div>
+  <div class="panel" id="scanBar">
+    <div class="row"><strong>📱 스캔 전용</strong><select id="scanCarSel" style="flex:1;min-width:150px"></select><button id="btnExitScanOnly" class="small" type="button">전체 화면</button></div>
+    <div id="scanSyncLbl" class="sub">스캔하면 바로 구글 시트에 저장됩니다.</div>
   </div>
   <div class="panel scan-panel" id="scanPanel">
     <div class="panel-head-row">
       <h2>바코드 스캔 등록 · 입출고</h2>
-      <div class="btn-group"><button id="btnScanCam" type="button" class="small primary">카메라로 스캔</button></div>
+      <div class="btn-group" style="align-items:center"><label style="display:flex;align-items:center;gap:6px;margin:0;color:var(--text);font-size:12px"><input id="ocrAuto" type="checkbox" /> 카메라 스캔 시 부품명도 자동 인식(OCR)</label><button id="btnScanCam" type="button" class="small primary">카메라로 스캔</button></div>
     </div>
     <div class="sub" style="margin:-6px 0 10px">USB/블루투스 바코드 스캐너는 키보드처럼 동작합니다. 아래 칸을 클릭(또는 화면 빈 곳에 포커스)한 뒤 바코드를 스캔하세요. 영문(한/영 전환 OFF) 상태에서 사용하세요.</div>
     <div class="scan-modes" id="scanModes">
@@ -213,6 +240,16 @@ td.center,th.center{text-align:center;white-space:nowrap}
         <div><label for="regName">부품명 (한글 또는 영문)</label><input id="regName" placeholder="예: ALLOY WHEEL" /></div>
         <div><label for="regPrice">단가 (공급가액)</label><input id="regPrice" inputmode="numeric" placeholder="0" /></div>
         <div><label for="regQty">견적수량</label><input id="regQty" type="number" min="0" step="1" value="1" /></div>
+      </div>
+      <div class="ocr-box">
+        <div class="btn-group" style="align-items:center">
+          <button id="btnOcrFrame" type="button" class="small">🔍 카메라 화면에서 부품명 인식</button>
+          <button id="btnOcrPhoto" type="button" class="small">📷 라벨 사진으로 부품명 인식</button>
+          <select id="ocrLang" aria-label="인식 언어"><option value="eng+kor">영문+한글</option><option value="eng">영문만(빠름)</option></select>
+        </div>
+        <input id="ocrFile" type="file" accept="image/*" capture="environment" style="display:none" />
+        <div id="ocrStatus" class="sub" style="margin-top:6px"></div>
+        <div id="ocrChips" class="ocr-chips"></div>
       </div>
       <div class="btn-group"><button id="btnRegOk" type="button" class="success">등록</button><button id="btnRegCancel" type="button">취소</button></div>
     </div>
@@ -355,12 +392,12 @@ function parseServiceStatement(text) {
  }
  var car = t.match(/등록번호\s*(\d{2,3}[가-힣]\d{4})/) || t.match(/(\d{2,3}[가-힣]\d{4})/);
  var model = t.match(/차명\s*\(?차종\)?\s*([A-Za-z0-9][A-Za-z0-9\-]*)/);
- var vinm = t.match(/차대번호\s*[:：]?\s*([A-HJ-NPR-Z0-9]{17})/i);
+ var ro = t.match(/RO\s*번호\s*([A-Z0-9]{6,})/i);
  var sub = t.match(/소계\s+([\d,]+)/);
  var vendor = "";
  if (/대전\s*서비스센터|비전모빌리티\s*대전|대전\s*BYD/.test(t)) vendor = "대전 BYD";
  else if (/청주\s*BYD/.test(t)) vendor = "청주 BYD";
- return { carNo: car ? car[1] : "", carModel: model ? model[1] : "", vin: vinm ? vinm[1].toUpperCase() : "",
+ return { carNo: car ? car[1] : "", carModel: model ? model[1] : "", quoteNo: ro ? ro[1].toUpperCase() : "",
  vendor: vendor, subtotal: sub ? Number(sub[1].replace(/,/g, "")) : 0, items: items };
 }
 function parseQuoteFromTextLines(lines, fallbackCarNo, rows) {
@@ -411,7 +448,7 @@ function parseQuoteFromTextLines(lines, fallbackCarNo, rows) {
  return {
  carNo: (carMatch && carMatch[0]) || fallbackCarNo || "",
  carModel: (modelMatch && modelMatch[0]) || "",
- vin: "",
+ quoteNo: (quoteMatch && quoteMatch[0].toUpperCase()) || "",
  vendor: (vendorMatch && vendorMatch[0].replace(/\s+/g, " ")) || "",
  items: items
  };
@@ -668,7 +705,7 @@ function pushToSheet(carNo, silent) {
 function scheduleAutoSync(carNo) {
  if (!app.autoSync || !sheetConfigOk(true)) return;
  if (syncTimers[carNo]) clearTimeout(syncTimers[carNo]);
- syncTimers[carNo] = setTimeout(function () { delete syncTimers[carNo]; if (app.cars[carNo]) pushToSheet(carNo, true); }, 800);
+ syncTimers[carNo] = setTimeout(function () { delete syncTimers[carNo]; if (app.cars[carNo]) pushToSheet(carNo, true); }, (app.scanOnly ? 120 : 500));
 }
 function changed(carNo) {
  var c = carNo || app.activeCarNo;
@@ -758,7 +795,7 @@ function fetchRevs() {
 }
 function pollSheet() {
  if (polling || pushing || document.hidden || Object.keys(syncTimers).length || !sheetConfigOk(true)) return;
- if (Date.now() - lastInputAt < 8000) return; /* 방금 입력 중이면 잠시 건너뜀 */
+ if (Date.now() - lastInputAt < 4000) return; /* 방금 입력 중이면 잠시 건너뜀 */
  polling = true;
  var goneNow = [];
  fetchRevs()
@@ -1487,6 +1524,245 @@ function deleteEmptyCars() {
     alert(t);
   });
 }
+
+/* ================= 라벨 글자 인식(OCR): 부품명 자동 입력 ================= */
+var ocrState = { worker: null, lang: "", busy: false, onProg: null, regTouched: false };
+function loadTesseract() {
+  return new Promise(function (res, rej) {
+    if (window.Tesseract) return res();
+    var s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    s.onload = res; s.onerror = function () { rej(new Error("글자 인식 엔진을 불러오지 못했습니다 (인터넷 확인)")); }; document.head.appendChild(s);
+  });
+}
+function getOcrWorker(lang) {
+  if (ocrState.worker && ocrState.lang === lang) return Promise.resolve(ocrState.worker);
+  return loadTesseract().then(function () {
+    var old = ocrState.worker; ocrState.worker = null;
+    var kill = old ? old.terminate().catch(function () {}) : Promise.resolve();
+    return kill.then(function () { return window.Tesseract.createWorker(lang.split("+"), 1, { logger: function (m) { if (ocrState.onProg) ocrState.onProg(m); } }); });
+  }).then(function (w) { ocrState.worker = w; ocrState.lang = lang; return w; });
+}
+function captureCanvas(el, maxW) {
+  try {
+    var w = el.videoWidth || el.naturalWidth || el.width, h = el.videoHeight || el.naturalHeight || el.height;
+    if (!w || !h) return null;
+    maxW = maxW || 1600; var sc = w > maxW ? maxW / w : 1;
+    var cv = document.createElement("canvas"); cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+    cv.getContext("2d").drawImage(el, 0, 0, cv.width, cv.height);
+    return cv;
+  } catch (e) { return null; }
+}
+function enhanceForOcr(cv) {    /* 흑백 + 대비 확대 (iOS 사파리 포함 모든 브라우저에서 동작) */
+  try {
+    var ctx = cv.getContext("2d"), img = ctx.getImageData(0, 0, cv.width, cv.height), d = img.data, i, g, lo = 255, hi = 0;
+    for (i = 0; i < d.length; i += 4) { g = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0; d[i] = d[i + 1] = d[i + 2] = g; if (g < lo) lo = g; if (g > hi) hi = g; }
+    var span = Math.max(1, hi - lo);
+    for (i = 0; i < d.length; i += 4) { g = Math.max(0, Math.min(255, ((d[i] - lo) * 255 / span) | 0)); d[i] = d[i + 1] = d[i + 2] = g; }
+    ctx.putImageData(img, 0, 0);
+  } catch (e) {}
+  return cv;
+}
+function fileToCanvas(file) {
+  return new Promise(function (res, rej) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () { var cv = captureCanvas(img, 1800); URL.revokeObjectURL(url); if (cv) res(cv); else rej(new Error("이미지를 읽지 못했습니다.")); };
+    img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("이미지를 읽지 못했습니다.")); };
+    img.src = url;
+  });
+}
+/* OCR 결과 줄 목록 → 부품명 후보 (품번·수량·제조국 등 부품명이 아닌 줄은 제외) */
+function nameCandidates(lines, code) {
+  var n = normCode(code), out = [], seen = {};
+  var skip = /\b(P\/?N|PART\s*NO\.?|S\/?N|QTY|PCS|MADE\s+IN|DATE|LOT|BATCH|WEIGHT|KG|REV|GW|NW|WWW|HTTP|CHINA|KOREA|JAPAN)\b/i;
+  (lines || []).forEach(function (ln) {
+    var raw = (ln && typeof ln === "object") ? ln.text : ln, conf = (ln && typeof ln === "object") ? ln.confidence : undefined;
+    var t = String(raw == null ? "" : raw).replace(/[|_~`^<>{}\[\]\\=]/g, " ").replace(/\s+/g, " ").trim();
+    if (!t || (conf !== undefined && conf < 30)) return;
+    t = t.split(" ").filter(function (tok) {
+      var q = normCode(tok); if (!q) return false;
+      if (n && (q === n || (q.length >= 5 && n.indexOf(q) >= 0) || (n.length >= 5 && q.indexOf(n) >= 0))) return false;
+      return !(/\d/.test(q) && /^[A-Z0-9]+$/.test(q) && q.length >= 7);        /* 품번처럼 생긴 토큰 제거 */
+    }).join(" ").replace(/^[\s\-:.,;]+|[\s\-:.,;]+$/g, "");
+    if (t.length < 4 || skip.test(t)) return;
+    var letters = (t.match(/[A-Za-z가-힣]/g) || []).length, nonsp = t.replace(/\s/g, "").length;
+    if (letters < 4 || letters / nonsp < 0.6) return;
+    var words = t.split(" ").filter(function (w) { return /[A-Za-z가-힣]{2,}/.test(w); }).length;
+    if (words < 1) return;
+    var key = t.toUpperCase(); if (seen[key]) return; seen[key] = 1;
+    out.push({ text: t, score: letters + words * 3 + (/[가-힣]/.test(t) ? 3 : 0) + (conf ? conf / 20 : 0) });
+  });
+  out.sort(function (a, b) { return b.score - a.score; });
+  return out.slice(0, 6).map(function (x) { return x.text; });
+}
+/* 바코드/QR 안에 품번과 부품명이 함께 들어 있는 경우 분리 (예: "P/N:13186501-00|REAR BUMPER LOWER") */
+function parseBarcodePayload(raw) {
+  var s = String(raw == null ? "" : raw).trim();
+  if (!/[|;\r\n\t]/.test(s) && !/\s{2,}/.test(s) && !/^(P\/?N|PN|PART\s*NO\.?)\s*[:#]/i.test(s)) return { code: s, name: "" };
+  var parts = s.split(/[|;\r\n\t]+|\s{2,}/).map(function (p) { return p.trim(); }).filter(Boolean), ci = -1;
+  parts.forEach(function (p, i) {
+    var q = p.replace(/^(P\/?N|PN|PART\s*NO\.?|품번)\s*[:#]?\s*/i, "");
+    if (ci < 0 && /^[A-Za-z0-9][A-Za-z0-9\-_.\/]{4,}$/.test(q) && /\d/.test(q)) { ci = i; parts[i] = q; }
+  });
+  if (ci < 0) return { code: s, name: "" };
+  var names = parts.filter(function (p, i) { return i !== ci && /[A-Za-z가-힣]{3,}/.test(p) && !/^(QTY|PCS|S\/?N|LOT|DATE)\b/i.test(p); })
+    .sort(function (a, b) { return b.length - a.length; });
+  var name = (names[0] || "").replace(/^(DESC(RIPTION)?|NAME|품명|부품명)\s*[:#=]?\s*/i, "");
+  return { code: parts[ci], name: name };
+}
+function setOcrStatus(id, text) { var el = $(id); if (el) el.textContent = text || ""; }
+function renderOcrChips(boxId, cands, targetId) {
+  var box = $(boxId); if (!box) return;
+  box.innerHTML = cands.map(function (c) { return '<button type="button" class="chip" data-ocr-target="' + targetId + '" data-ocr-text="' + escapeHtml(c) + '">' + escapeHtml(c) + "</button>"; }).join("");
+}
+function ocrRecognize(canvas, code, statusId) {
+  if (!canvas) return Promise.reject(new Error("카메라 화면/이미지를 가져오지 못했습니다."));
+  if (ocrState.busy) return Promise.reject(new Error("이미 인식 중입니다. 잠시 후 다시 시도하세요."));
+  ocrState.busy = true;
+  var lang = ($("ocrLang") && $("ocrLang").value) || "eng+kor";
+  setOcrStatus(statusId, "글자 인식 준비 중… (처음 한 번은 인식 데이터를 내려받느라 시간이 걸립니다)");
+  ocrState.onProg = function (m) { if (m && m.status) setOcrStatus(statusId, (m.status === "recognizing text" ? "글자 인식 중… " : "준비 중… ") + (m.progress != null ? Math.round(m.progress * 100) + "%" : "")); };
+  return getOcrWorker(lang).then(function (w) { return w.recognize(enhanceForOcr(canvas)); }).then(function (r) {
+    var d = (r && r.data) || {};
+    var lines = (d.lines && d.lines.length) ? d.lines.map(function (l) { return { text: l.text, confidence: l.confidence }; })
+      : String(d.text || "").split(/\r?\n/).map(function (t) { return { text: t }; });
+    ocrState.busy = false; return nameCandidates(lines, code);
+  }, function (e) { ocrState.busy = false; throw e; });
+}
+function ocrFillReg(canvas) {
+  var code = $("regCode").value.trim();
+  ocrRecognize(canvas, code, "ocrStatus").then(function (c) {
+    renderOcrChips("ocrChips", c, "regName");
+    if (!c.length) { setOcrStatus("ocrStatus", "부품명으로 보이는 글자를 찾지 못했습니다. 라벨이 크고 선명하게 보이도록 다시 시도하거나 직접 입력하세요."); return; }
+    if (!ocrState.regTouched && !$("regName").value.trim()) { $("regName").value = c[0]; setOcrStatus("ocrStatus", "인식한 부품명을 입력했습니다. 틀리면 아래 후보를 누르거나 직접 고치세요."); }
+    else setOcrStatus("ocrStatus", "인식 후보 " + c.length + "개 — 눌러서 적용하세요.");
+  }).catch(function (e) { setOcrStatus("ocrStatus", "인식 실패: " + ((e && e.message) || "")); });
+}
+function detectBarcodeFromCanvas(cv) {
+  if (!("BarcodeDetector" in window)) return Promise.resolve("");
+  try { return new window.BarcodeDetector().detect(cv).then(function (r) { return (r && r[0] && r[0].rawValue) || ""; }).catch(function () { return ""; }); }
+  catch (e) { return Promise.resolve(""); }
+}
+function ocrFillStock(file) {
+  fileToCanvas(file).then(function (cv) {
+    var codeFirst = $("stkCode").value.trim() ? Promise.resolve("") : detectBarcodeFromCanvas(cv);
+    return codeFirst.then(function (bc) {
+      if (bc) { var pay = parseBarcodePayload(bc); $("stkCode").value = pay.code; if (pay.name && !$("stkName").value.trim()) $("stkName").value = pay.name; onStkCodeChange(); }
+      return ocrRecognize(cv, $("stkCode").value.trim(), "stkOcrStatus").then(function (c) {
+        renderOcrChips("stkOcrChips", c, "stkName");
+        if (!c.length) { setOcrStatus("stkOcrStatus", (bc ? "바코드 품번만 입력했습니다. " : "") + "부품명으로 보이는 글자를 찾지 못했습니다. 직접 입력하세요."); return; }
+        if (!$("stkName").value.trim()) { $("stkName").value = c[0]; setOcrStatus("stkOcrStatus", (bc ? "품번과 " : "") + "부품명을 입력했습니다. 틀리면 후보를 누르거나 직접 고치세요."); }
+        else setOcrStatus("stkOcrStatus", "인식 후보 " + c.length + "개 — 눌러서 적용하세요.");
+      });
+    });
+  }).catch(function (e) { setOcrStatus("stkOcrStatus", "인식 실패: " + ((e && e.message) || "")); });
+}
+function bindOcr() {
+  var auto = $("ocrAuto"); auto.checked = app.ocrAuto !== false;
+  auto.addEventListener("change", function () { app.ocrAuto = auto.checked; persist(); });
+  $("regName").addEventListener("input", function () { ocrState.regTouched = true; });
+  $("btnOcrFrame").addEventListener("click", function () {
+    var v = $("scanVideo"), cv = (scanState.cam && v) ? captureCanvas(v) : null;
+    if (!cv) { setOcrStatus("ocrStatus", "카메라가 켜져 있지 않습니다. '카메라로 스캔'을 먼저 누르거나 아래 사진 버튼을 쓰세요."); return; }
+    ocrState.regTouched = false; ocrFillReg(cv);
+  });
+  $("btnOcrPhoto").addEventListener("click", function () { $("ocrFile").click(); });
+  $("ocrFile").addEventListener("change", function (e) {
+    var f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+    fileToCanvas(f).then(function (cv) { ocrState.regTouched = false; ocrFillReg(cv); }).catch(function (er) { setOcrStatus("ocrStatus", "인식 실패: " + ((er && er.message) || "")); });
+  });
+  $("btnStkOcr").addEventListener("click", function () { $("stkOcrFile").click(); });
+  $("stkOcrFile").addEventListener("change", function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) ocrFillStock(f); });
+  document.addEventListener("click", function (e) {
+    var b = e.target && e.target.closest ? e.target.closest("[data-ocr-text]") : null; if (!b) return;
+    var t = $(b.getAttribute("data-ocr-target")); if (!t) return;
+    t.value = b.getAttribute("data-ocr-text"); if (t.id === "regName") ocrState.regTouched = true; t.focus();
+  });
+}
+
+/* ================= 스캔 전용 모드 · 실시간 반영 ================= */
+var scanOps = {}, pushChain = {}, mergeTries = {};
+(function () {
+  /* 1) 같은 차량의 저장 요청은 한 줄로 순서대로 (연속 스캔 시 서로 충돌하지 않도록) + 저장 성공한 스캔 기록 정리 */
+  var _push = pushToSheet;
+  pushToSheet = function (c, silent) {
+    var p = (pushChain[c] || Promise.resolve()).then(function () {
+      if (!app.cars[c]) return false;
+      var n = (scanOps[c] || []).length;
+      return _push(c, silent).then(function (ok) { if (ok) { (scanOps[c] || []).splice(0, n); delete mergeTries[c]; } return ok; });
+    });
+    pushChain[c] = p.catch(function () {});
+    return p;
+  };
+  /* 2) 스캔/신규등록 내역을 기록 → 동시 수정 충돌 시 최신 시트 위에 다시 적용 */
+  var _as = applyScan;
+  applyScan = function (it, mode, qty) {
+    var a = it.inQty, b = it.outQty, car = app.activeCarNo;
+    _as(it, mode, qty);
+    if (it.inQty !== a || it.outQty !== b) (scanOps[car] = scanOps[car] || []).push({ t: "scan", code: it.code, mode: mode, qty: qty });
+  };
+  var _cr = confirmRegister;
+  confirmRegister = function () {
+    var car = app.activeCarNo, r = rec(), n = r.items.length;
+    _cr();
+    var r2 = app.cars[car];
+    if (r2 && r2.items.length > n) { var it = r2.items[r2.items.length - 1]; (scanOps[car] = scanOps[car] || []).push({ t: "reg", item: { code: it.code, rawName: it.rawName, koName: it.koName, price: it.price, quoteQty: it.quoteQty, inQty: it.inQty, outQty: it.outQty } }); }
+  };
+  var _hc = handleConflict;
+  handleConflict = function (carNo, silent) {
+    var ops = scanOps[carNo] || [];
+    if (!(app.scanOnly || ops.length) || (mergeTries[carNo] || 0) >= 3) { delete mergeTries[carNo]; return _hc(carNo, silent); }
+    mergeTries[carNo] = (mergeTries[carNo] || 0) + 1;
+    fetchCar(carNo).then(function (d) {
+      if (!(d && d.ok && d.items)) { setStatus("충돌 처리 실패 - 다시 스캔해 주세요", "err"); return; }
+      var mine = (scanOps[carNo] || []).slice(), skipped = 0;
+      applyRemote(carNo, d);
+      var r = app.cars[carNo];
+      mine.forEach(function (op) {
+        var it = findByScan(r, op.t === "reg" ? op.item.code : op.code);
+        if (op.t === "reg") { if (!it) r.items.push(newItem(op.item)); return; }
+        if (!it) { skipped++; return; }
+        if (op.mode === "out") { if (it.inQty - it.outQty >= op.qty) it.outQty += op.qty; else skipped++; } else it.inQty += op.qty;
+      });
+      r.dirty = true; r.ver = (r.ver || 0) + 1;
+      addLog("동시 수정 감지: 최신 시트 위에 내 스캔 " + mine.length + "건 다시 적용", carNo);
+      persist(); render();
+      if (skipped) scanMsg("다른 사람이 먼저 수정해서 " + skipped + "건은 반영하지 못했습니다. 현재고를 확인하세요.", "warn");
+      pushToSheet(carNo, true);
+    });
+  };
+  /* 3) 화면 갱신/상태 표시를 스캔 바에도 */
+  var _render = render;
+  render = function () { _render.apply(this, arguments); refreshScanBar(); };
+  var _ss = setStatus;
+  setStatus = function (m, k) { _ss(m, k); var e = $("scanSyncLbl"); if (e) { e.textContent = m; e.className = "sub " + (k || ""); } };
+})();
+function refreshScanBar() {
+  var src = $("savedCarSelect"), dst = $("scanCarSel"); if (!src || !dst) return;
+  if (dst.innerHTML !== src.innerHTML) dst.innerHTML = src.innerHTML;
+  dst.value = app.activeCarNo;
+}
+var wakeLock = null;
+function keepAwake() {
+  try { if (app.scanOnly && !document.hidden && navigator.wakeLock && !wakeLock) navigator.wakeLock.request("screen").then(function (w) { wakeLock = w; w.addEventListener("release", function () { wakeLock = null; }); }, function () {}); } catch (e) {}
+}
+function setScanOnly(on, startCamera) {
+  app.scanOnly = !!on;
+  document.body.classList.toggle("scanonly", !!on);
+  if (on && !app.autoSync && sheetConfigOk(true)) { app.autoSync = true; $("autoSync").checked = true; }
+  persist(); refreshScanBar(); updateScanUi();
+  if (on) { keepAwake(); if (startCamera) { scanState.vinArmed = false; try { startCam(); } catch (e) {} } window.scrollTo(0, 0); }
+}
+function bindRealtime() {
+  $("pollSec").value = String(app.pollSec || 5);
+  $("pollSec").addEventListener("change", function (e) { app.pollSec = Number(e.target.value) || 5; persist(); });
+  $("btnScanOnly").addEventListener("click", function () { setScanOnly(true, true); });
+  $("btnExitScanOnly").addEventListener("click", function () { setScanOnly(false); });
+  $("scanCarSel").addEventListener("change", function (e) { switchToCar(e.target.value, false); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; } } else keepAwake(); });
+  if (/[?&]scan=1\b/.test(location.search)) app.scanOnly = true;
+  if (app.scanOnly) setScanOnly(true, false);
+  (function loop() { setTimeout(function () { try { pollSheet(); } catch (e) {} loop(); }, Math.max(2, Number(app.pollSec) || 5) * 1000); })();
+}
 /* ================= 차대번호(VIN) ================= */
 function normVin(v) { return String(v || "").toUpperCase().replace(/[\s\-]/g, ""); }
 function isVin(v) { return /^[A-HJ-NPR-Z0-9]{17}$/.test(v) && /\d/.test(v) && /[A-Z]/.test(v); }
@@ -1571,14 +1847,26 @@ function applyScan(it, mode, qty) {
   }
   changed(); render();
 }
-function showRegForm(code) {
+function showRegForm(code, snap) {
+  var same = !$("scanReg").classList.contains("hidden") && scanState.pendingCode === code;
   scanState.pendingCode = code;
-  $("regCode").value = code; $("regName").value = ""; $("regPrice").value = ""; $("regQty").value = String(scanQtyVal());
+  if (!same) {
+    var known = findAnyItemByCode(code);
+    $("regCode").value = code;
+    $("regName").value = scanState.hintName || (known ? (known.item.koName || known.item.rawName) : "");
+    $("regPrice").value = (known && known.item.price) ? String(known.item.price) : "";
+    $("regQty").value = String(scanQtyVal());
+    ocrState.regTouched = false; renderOcrChips("ocrChips", [], "regName");
+    setOcrStatus("ocrStatus", known ? "다른 기록에 이미 있는 품번이라 부품명·단가를 불러왔습니다." : (scanState.hintName ? "바코드에 들어 있는 부품명을 입력했습니다." : ""));
+  }
   $("scanReg").classList.remove("hidden"); $("regName").focus();
+  if (snap && !same && !$("regName").value.trim()) ocrFillReg(snap);
 }
 function hideRegForm() { scanState.pendingCode = ""; $("scanReg").classList.add("hidden"); }
 function processScan(raw) {
-  var code = String(raw || "").trim().replace(/[\r\n\t]/g, "");
+  var snap = scanState.ocrSnap; scanState.ocrSnap = null;
+  var pay = parseBarcodePayload(raw); scanState.hintName = pay.name || "";
+  var code = String(pay.code || "").trim().replace(/[\r\n\t]/g, "");
   if (!code) return;
   if (code.length > 80) { scanMsg("바코드가 너무 깁니다. 다시 스캔하세요.", "err"); return; }
   if (scanState.vinArmed) { hideRegForm(); setVin(code, "스캔 입력"); return; }
@@ -1592,7 +1880,7 @@ function processScan(raw) {
   if (isVin(normVin(code))) { hideRegForm(); setVin(code, "스캔 자동 인식"); return; }
   if (mode === "out") { scanMsg("미등록 품번은 출고할 수 없습니다: " + code + " (먼저 '입고' 또는 '신규 품목 등록만' 모드로 등록하세요)", "err"); scanHistAdd("출고 실패(미등록) · " + code); return; }
   scanMsg("미등록 품번: " + code + " → 아래에서 부품명/단가를 입력하고 등록하세요.", "warn");
-  scanBeep(false); showRegForm(code);
+  scanBeep(false); showRegForm(code, snap);
 }
 function confirmRegister() {
   var code = $("regCode").value.trim(), name = $("regName").value.trim();
@@ -1630,6 +1918,8 @@ function onCamCode(code) {
   var now = Date.now();
   if (code === c.lastCode && now - c.lastT < 2500) return;   /* 같은 코드 연속 인식 방지 */
   c.lastCode = code; c.lastT = now;
+  if (!$("scanReg").classList.contains("hidden") && scanState.pendingCode === code) return;
+  scanState.ocrSnap = (app.ocrAuto !== false) ? captureCanvas($("scanVideo")) : null;
   $("scanInput").value = code; processScan(code);
 }
 function loadZXing() {
@@ -1705,7 +1995,7 @@ function bindScanner() {
 }
 /* ---------- 이벤트 ---------- */
 document.addEventListener("DOMContentLoaded", function () {
- syncInputs(); render(); bindScanner(); bindStock();
+ syncInputs(); render(); bindScanner(); bindStock(); bindOcr(); bindRealtime();
  if (!sheetConfigOk(true)) setStatus("API 토큰을 한 번 입력하면 구글 시트와 연결됩니다 (이 기기에 저장)", "unk");
  if (!window.XLSX) setStatus("엑셀 라이브러리 로드 실패 (불러오기/내보내기 제한)", "unk");
  $("savedCarSelect").addEventListener("change", function (e) { switchToCar(e.target.value, false); });
@@ -1714,7 +2004,6 @@ document.addEventListener("DOMContentLoaded", function () {
  $("btnPullSheet").addEventListener("click", pullFromSheet);
  $("btnCopyExcelLink").addEventListener("click", copyExcelLink);
  $("btnDeleteEmptyCars").addEventListener("click", deleteEmptyCars);
- setInterval(pollSheet, POLL_MS);
  document.addEventListener("visibilitychange", function () { if (!document.hidden) pollSheet(); });
  setTimeout(pollSheet, 1500);
  $("sheetWebAppUrl").addEventListener("change", function (e) { app.sheetUrl = e.target.value.trim(); persist(); });
