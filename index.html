@@ -177,6 +177,15 @@ body.scanonly #scanBar{order:1}
 body.scanonly #syncHealth{order:2}
 body.scanonly #scanPanel{order:3}
 body.scanonly .showable{order:4}
+
+#liveFeed{margin-bottom:10px;border:2px solid #bfdbfe}
+#liveFeed .feed-row{padding:7px 10px;border-bottom:1px dashed #e5e7eb;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
+#liveFeed .feed-row.new{background:#dcfce7;font-weight:700}
+#liveFeed .feed-row .t{color:#6b7280;font-variant-numeric:tabular-nums}
+#liveFeed .feed-row .car{color:#1d4ed8;font-weight:700}
+#liveFeed .feed-row .act-in{color:#047857;font-weight:700}#liveFeed .feed-row .act-out{color:#b45309;font-weight:700}#liveFeed .feed-row .act-del{color:#b91c1c;font-weight:700}
+#liveToast{position:fixed;right:16px;top:16px;z-index:60;max-width:380px;padding:14px 16px;border-radius:12px;background:#065f46;color:#fff;font-size:15px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .25s}
+#liveToast.on{opacity:1}
 .hidden{display:none}
 .modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
 .modal-backdrop.hidden{display:none}
@@ -192,7 +201,7 @@ body.scanonly .showable{order:4}
 <div class="container">
  <div class="header">
  <div>
- <h1>부품 입출고 관리 시스템 v2 <span id="verTag" class="pill" style="vertical-align:middle">v9 · 저장진단</span></h1>
+ <h1>부품 입출고 관리 시스템 v2 <span id="verTag" class="pill" style="vertical-align:middle">v15 · Firebase로그인</span></h1>
  <div class="sub">차량별 관리 · 공급처(청주 BYD / 대전 BYD / 대전 지프) · 구글 시트 저장 · 엑셀 실시간 새로고침 · 바코드 스캔 연동</div>
  </div>
  <div class="btn-group">
@@ -210,11 +219,26 @@ body.scanonly .showable{order:4}
  </div>
 <div class="panel ok" id="syncHealth">
  <div class="main" id="shMain">☁ 시트 연결 확인 중…</div>
+ <div class="sub" id="shLive" style="margin:4px 0 0">🔄 실시간 연동: 확인 중…</div>
  <div class="orph hidden" id="shOrphan">⚠ 이 기기에는 있지만 <b>시트에 없는 차량</b>: <b id="shOrphanList"></b><div class="sub" style="margin:4px 0">자동으로 지우지 않습니다. 시트에 다시 올릴지, 이 기기에서만 지울지 고르세요.</div>
   <div class="btn-group"><button id="btnOrphanSave" type="button" class="small success">시트에 다시 저장</button><button id="btnOrphanDel" type="button" class="small danger">이 기기에서 삭제</button></div></div>
- <div class="btn-group"><button id="btnSyncNow" type="button" class="small primary">지금 저장</button><button id="btnDiag" type="button" class="small">🩺 시트 연결 점검</button><button id="btnConn" type="button" class="small">⚙ 주소/토큰 설정</button></div>
+<div id="fbLogin" class="orph hidden" style="margin-top:8px;padding:10px;border:1px solid #93c5fd;border-radius:8px;background:#fff">
+  <div style="font-weight:700;margin-bottom:6px">🔐 즉시 전달 로그인 (Firebase)</div>
+  <label for="fbApiKeyIn">API 키 (Firebase 콘솔 → 프로젝트 설정 → 웹 앱의 apiKey)</label><input id="fbApiKeyIn" autocomplete="off" />
+  <label for="fbEmailIn" style="margin-top:6px;display:block">이메일</label><input id="fbEmailIn" type="email" autocomplete="username" />
+  <label for="fbPwIn" style="margin-top:6px;display:block">비밀번호</label><input id="fbPwIn" type="password" autocomplete="current-password" />
+  <div id="fbLoginMsg" class="sub" style="margin:6px 0"></div>
+  <div class="btn-group"><button id="btnFbLogin" type="button" class="small primary">로그인</button><button id="btnFbLogout" type="button" class="small">로그아웃</button><button id="btnFbClose" type="button" class="small">닫기</button></div>
+ </div>
+ <div class="btn-group"><button id="btnSyncNow" type="button" class="small primary">지금 저장</button><button id="btnPullNow" type="button" class="small">⬇ 지금 가져오기</button><button id="btnDiag" type="button" class="small">🩺 시트 연결 점검</button><button id="btnConn" type="button" class="small">⚙ 주소/토큰 설정</button><button id="btnFbOpen" type="button" class="small">🔐 즉시 전달 로그인</button></div>
  <div id="diagBox" class="hidden" style="margin-top:8px"><pre id="diagOut" style="white-space:pre-wrap;word-break:break-all;font-size:12px;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;max-height:46vh;overflow:auto;margin:0"></pre><div class="btn-group" style="margin-top:6px"><button id="btnDiagCopy" type="button" class="small">결과 복사</button><button id="btnDiagClose" type="button" class="small">닫기</button></div></div>
 </div>
+<div class="panel" id="liveFeed">
+ <div class="panel-head-row"><h2>📡 실시간 스캔 현황</h2>
+  <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--text)"><input id="followScan" type="checkbox" style="width:auto;margin:0" /> 새 스캔이 들어오면 그 차량을 자동으로 열기</label></div>
+ <div id="feedList"><div class="sub">폰에서 스캔하면 여기에 바로 표시됩니다. (다른 기기의 변경이 들어올 때마다 한 줄씩 쌓입니다)</div></div>
+</div>
+<div id="liveToast"></div>
  <div class="kpi-grid">
  <div class="kpi"><div class="label" id="kpiQuoteLabel">견적 부품 총액 (VAT 별도)</div><div class="val" id="kpiQuoteAmt">0원</div></div>
  <div class="kpi"><div class="label">입고 완료 금액</div><div class="val blue" id="kpiInAmt">0원</div></div>
@@ -233,7 +257,7 @@ body.scanonly .showable{order:4}
  <button id="btnPullSheet" type="button">시트에서 불러오기</button>
  <button id="btnCopyExcelLink" type="button">엑셀용 CSV 링크 복사</button>
  <button id="btnDeleteEmptyCars" class="danger" type="button" title="부품이 하나도 없는 차량/차종 재고를 목록에서 삭제합니다">빈 차량 삭제</button>
- <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--text)">실시간 갱신 <select id="pollSec" style="width:auto"><option value="3">3초</option><option value="5">5초</option><option value="15">15초</option><option value="60">60초</option></select></label>
+ <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--text)">실시간 갱신 <select id="pollSec" style="width:auto"><option value="2">2초 (가장 빠름)</option><option value="3">3초</option><option value="5">5초</option><option value="15">15초</option><option value="60">60초</option></select></label>
  <label class="chk"><input id="autoSync" type="checkbox" /> 변경 시 자동 저장 (공용 사용 시 켜 두세요)</label>
  <span id="syncStatus" class="status">동기화 상태: 대기</span>
  </div>
@@ -290,7 +314,7 @@ body.scanonly .showable{order:4}
   <div class="panel" id="scanBar">
     <div class="row"><strong>📱 스캔</strong><span id="scanCnt" class="pill">오늘 0건</span><label class="pill" style="display:inline-flex;gap:4px;align-items:center;margin:0"><input id="camAuto" type="checkbox" style="width:auto;margin:0" /> 시작 시 실시간 카메라</label><select id="scanCarSel" style="flex:1;min-width:150px"></select><button id="btnScanList" class="small" type="button">📋 목록·삭제</button><button id="btnExitScanOnly" class="small" type="button">전체 화면</button></div>
     <div id="scanSyncLbl" class="sub">스캔하면 바로 구글 시트에 저장됩니다.</div>
-    <div class="sub" style="margin-top:4px">버전 v9 (저장 진단 포함) · <a href="#" id="lnkRefreshApp">최신 버전으로 새로고침</a></div>
+    <div class="sub" style="margin-top:4px">버전 v15 (Firebase 로그인) · <a href="#" id="lnkRefreshApp">최신 버전으로 새로고침</a></div>
   </div>
   <div class="panel scan-panel" id="scanPanel">
     <div class="panel-head-row">
@@ -1870,6 +1894,215 @@ function refreshApp() {
   setTimeout(done, 2500);
 }
 
+
+
+/* ================= 실시간 스캔 현황 (다른 기기 변경을 한 줄씩 표시) ================= */
+var liveFeed = [];
+function snapItems(r) { var m = {}; r.items.forEach(function (it) { m[normCode(it.code)] = { i: it.inQty, o: it.outQty, name: it.koName || it.rawName, code: it.code }; }); return m; }
+function diffEvents(carNo, old, r) {
+  var ev = [], now = Date.now(), seen = {};
+  function add(act, cls, it, extra) { ev.push({ ts: now, car: carNo, act: act, cls: cls, name: it.name || it.koName || it.rawName, code: it.code, st: extra || "" }); }
+  r.items.forEach(function (it) {
+    var k = normCode(it.code); seen[k] = 1; var o = old[k], st = "입고 " + it.inQty + "/" + it.quoteQty + " · 현재고 " + (it.inQty - it.outQty);
+    if (!o) { add("신규 등록" + (it.inQty ? " · 입고 +" + it.inQty : ""), "act-in", it, st); return; }
+    var di = it.inQty - o.i, dout = it.outQty - o.o;
+    if (di) add("입고 " + (di > 0 ? "+" : "") + di, "act-in", it, st);
+    if (dout) add("출고 " + (dout > 0 ? "-" : "+") + Math.abs(dout), "act-out", it, st);
+  });
+  Object.keys(old).forEach(function (k) { if (!seen[k]) add("삭제", "act-del", old[k], ""); });
+  if (ev.length) pushFeed(ev, carNo);
+}
+function pushFeed(ev, carNo) {
+  liveFeed = ev.concat(liveFeed).slice(0, 30); renderFeed();
+  var e = ev[0], t = $("liveToast");
+  if (t) { t.textContent = "📱 " + carDisplayName(e.car) + " · " + e.act + " · " + (e.name || e.code); t.className = "on"; clearTimeout(t._h); t._h = setTimeout(function () { t.className = ""; }, 4500); }
+  try { scanBeep(true); } catch (x) {}
+  if (!app.scanOnly && app.followScan !== false && carNo && carNo !== app.activeCarNo && app.cars[carNo] && Date.now() - lastInputAt > 8000) setTimeout(function () { if (app.cars[carNo]) { selected = {}; switchToCar(carNo, false); } }, 60);
+}
+function renderFeed() {
+  var box = $("feedList"); if (!box) return;
+  if (!liveFeed.length) return;
+  var now = Date.now();
+  box.innerHTML = liveFeed.map(function (e) {
+    var t = new Date(e.ts).toLocaleTimeString("ko-KR", { hour12: false });
+    return '<div class="feed-row' + (now - e.ts < 8000 ? " new" : "") + '"><span class="t">' + t + '</span><span class="car">' + escapeHtml(carDisplayName(e.car)) + '</span><span class="' + e.cls + '">' + escapeHtml(e.act) + '</span><span>' + escapeHtml(e.name || "") + ' [' + escapeHtml(e.code || "") + ']</span><span class="t">' + escapeHtml(e.st) + "</span></div>";
+  }).join("");
+}
+(function () {
+  var _ar = applyRemote;
+  applyRemote = function (carNo, data, rev) {
+    var r0 = app.cars[carNo], old = (r0 && r0.rev) ? snapItems(r0) : null;
+    _ar(carNo, data, rev);
+    if (old && app.cars[carNo]) { try { diffEvents(carNo, old, app.cars[carNo]); } catch (e) {} }
+  };
+})();
+
+/* ================= Firebase 실시간 전달 (폰 스캔 → 다른 기기 즉시 반영) =================
+   구글 시트는 그대로 '기록'으로 저장하고, Firebase는 변경 내용을 다른 기기에 바로 알려주는 통로로만 씁니다. */
+var FB_DB = "https://parts-io-default-rtdb.asia-southeast1.firebasedatabase.app";
+var FB_ROOM = "91168da28340c564bec619acee2ba41b";
+var FB_DEV = "d" + Math.random().toString(36).slice(2, 10), fbState = "off", fbES = null, fbSeen = {}, fbInit = false, fbLast = "";
+function fbBase() { return String(app.fbDb || FB_DB).replace(/\/+$/, "") + "/rooms/" + (app.fbRoom || FB_ROOM); }
+var FB_API_KEY = "AIzaSyCSFDKTNbGrESRHurESQV7fc0q2fP1o5IE", FB_EMAIL = "parts@parts-io.app", fbTok = { id: "", exp: 0 }, fbRefT = null;
+function fbKey() { return app.fbApiKey || FB_API_KEY; }
+function fbErrMsg(m) {
+  m = String(m || "");
+  if (/EMAIL_NOT_FOUND|INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS/.test(m)) return "이메일 또는 비밀번호가 틀립니다.";
+  if (/OPERATION_NOT_ALLOWED|PASSWORD_LOGIN_DISABLED/.test(m)) return "이메일/비밀번호 로그인이 꺼져 있습니다. 콘솔 Authentication에서 사용 설정하세요.";
+  if (/API key not valid|API_KEY|INVALID_API_KEY/i.test(m)) return "API 키가 올바르지 않습니다.";
+  if (/TOO_MANY_ATTEMPTS/.test(m)) return "시도가 너무 많습니다. 잠시 후 다시 하세요.";
+  return m || "로그인 실패";
+}
+function fbSignIn(email, pw) {
+  return window.fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + encodeURIComponent(fbKey()), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email, password: pw, returnSecureToken: true }) })
+    .then(function (r) { return r.json(); }).then(function (d) {
+      if (d.error) throw new Error(fbErrMsg(d.error.message));
+      fbTok = { id: d.idToken, exp: Date.now() + (Number(d.expiresIn) || 3600) * 1000 }; app.fbRefresh = d.refreshToken; app.fbEmail = email; persist(); return fbTok.id;
+    });
+}
+function fbToken() {
+  if (!fbKey()) return Promise.resolve("");                                  /* API 키가 없으면 로그인 없이(공개 방) 동작 */
+  if (fbTok.id && fbTok.exp - Date.now() > 120000) return Promise.resolve(fbTok.id);
+  if (!app.fbRefresh) return Promise.reject(new Error("login"));
+  return window.fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(fbKey()), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(app.fbRefresh) })
+    .then(function (r) { return r.json(); }).then(function (d) {
+      if (d.error) { app.fbRefresh = ""; persist(); throw new Error("login"); }
+      fbTok = { id: d.id_token, exp: Date.now() + (Number(d.expires_in) || 3600) * 1000 }; app.fbRefresh = d.refresh_token || app.fbRefresh; persist(); return fbTok.id;
+    });
+}
+function fbReq(path, opts, q) {
+  return fbToken().then(function (tok) { return window.fetch(fbBase() + path + "?" + (q ? q + "&" : "") + (tok ? "auth=" + encodeURIComponent(tok) : ""), opts || {}); });
+}
+function fbEmit(ev) {
+  ev.dev = FB_DEV; ev.ts = Date.now();
+  try { fbReq("/events.json", { method: "POST", body: JSON.stringify(ev) }).catch(function () {}); } catch (e) {}
+}
+function fbApply(k, e) {
+  if (!e || typeof e !== "object" || fbSeen[k]) return; fbSeen[k] = 1;
+  if (e.dev === FB_DEV) return;                       /* 내가 보낸 것은 무시 */
+  var r = app.cars[e.car]; if (!r) return;           /* 이 기기에 없는 차량은 시트 갱신으로 받아옴 */
+  if (r.dirty || syncTimers[e.car]) return;          /* 내 저장 대기 중이면 시트 갱신에 맡김(중복 방지) */
+  var it = e.code ? findByScan(r, e.code) : null, act = "", cls = "act-in", st = "", name = e.name || (it && (it.koName || it.rawName)) || "";
+  if (e.t === "scan") {
+    if (!it) return;
+    var di = Number(e.din) || 0, dout = Number(e.dout) || 0;
+    it.inQty += di; it.outQty += dout; if (it.outQty > it.inQty) it.outQty = it.inQty;
+    act = di ? "입고 " + (di > 0 ? "+" : "") + di : (dout ? "출고 " + (dout > 0 ? "-" : "+") + Math.abs(dout) : "");
+    if (!di && dout) cls = "act-out"; st = "입고 " + it.inQty + "/" + it.quoteQty + " · 현재고 " + (it.inQty - it.outQty); name = it.koName || it.rawName;
+  } else if (e.t === "reg") {
+    if (it || !e.item) return; var ni = newItem(e.item); r.items.push(ni); it = ni; act = "신규 등록" + (ni.inQty ? " · 입고 +" + ni.inQty : ""); name = ni.koName || ni.rawName;
+    st = "입고 " + ni.inQty + "/" + ni.quoteQty;
+  } else if (e.t === "del") {
+    var cs = (e.codes || []).map(normCode); var n0 = r.items.length;
+    r.items = r.items.filter(function (x) { return cs.indexOf(normCode(x.code)) < 0; });
+    if (r.items.length === n0) return; act = "삭제"; cls = "act-del"; name = (e.names || []).join(", ") || (e.codes || []).join(", ");
+  } else return;
+  if (!act) return;
+  r.ver = r.ver || 0; persist();
+  if (e.car === app.activeCarNo) { syncInputs(); render(); } else render();
+  pushFeed([{ ts: Date.now(), car: e.car, act: act, cls: cls, name: name, code: (it && it.code) || e.code || "", st: st }], e.car);
+}
+function fbHandle(path, data) {
+  if (path === "/" || path === "") {
+    if (data && typeof data === "object") Object.keys(data).forEach(function (k) { if (!fbInit) fbSeen[k] = 1; else fbApply(k, data[k]); });
+    fbInit = true;
+  } else { var k = path.split("/")[1]; if (k && data) fbApply(k, data); }
+}
+function fbStart() {
+  clearTimeout(fbRefT); fbRefT = setTimeout(fbStart, 50 * 60 * 1000);          /* 로그인 토큰(1시간)이 끊기기 전에 다시 연결 */
+  if (typeof EventSource === "undefined") { fbState = "off"; updateLive(); return; }
+  try { if (fbES) fbES.close(); } catch (e) {}
+  fbState = "connecting"; fbInit = false; updateLive();
+  fbToken().then(function (tok) {
+    var es = new EventSource(fbBase() + "/events.json" + (tok ? "?auth=" + encodeURIComponent(tok) : "")); fbES = es;
+    es.onopen = function () { fbState = "on"; updateLive(); };
+    es.onerror = function () { fbState = (es.readyState === 2) ? "off" : "connecting"; updateLive(); if (es.readyState === 2) setTimeout(fbStart, 8000); };
+    function h(ev) { try { var m = JSON.parse(ev.data); fbHandle(m.path, m.data); } catch (e) {} }
+    es.addEventListener("put", h); es.addEventListener("patch", h);
+    es.addEventListener("auth_revoked", function () { fbTok.exp = 0; fbStart(); });
+    setTimeout(fbPrune, 4000);
+  }, function () { fbState = "login"; updateLive(); });
+}
+function fbPrune() {         /* 하루 지난 이벤트 정리 */
+  var cut = Date.now() - 86400000;
+  try {
+    fbReq("/events.json", {}, "orderBy=%22ts%22&endAt=" + cut).then(function (r) { return r.json(); }).then(function (o) {
+      if (!o || typeof o !== "object" || o.error) return; var m = {}, n = 0; Object.keys(o).forEach(function (k) { m[k] = null; n++; });
+      if (n) fbReq("/events.json", { method: "PATCH", body: JSON.stringify(m) }).catch(function () {});
+    }).catch(function () {});
+  } catch (e) {}
+  setTimeout(fbPrune, 6 * 3600 * 1000);
+}
+function fbLoginUi() {
+  $("fbApiKeyIn").value = fbKey(); $("fbEmailIn").value = app.fbEmail || FB_EMAIL; $("fbPwIn").value = "";
+  $("fbLoginMsg").textContent = app.fbRefresh ? "로그인되어 있습니다 (" + (app.fbEmail || "") + ")." : "처음 한 번만 로그인하면 이 기기에 기억됩니다.";
+  $("fbLogin").classList.remove("hidden");
+}
+function bindFbLogin() {
+  $("btnFbOpen").addEventListener("click", fbLoginUi);
+  $("btnFbClose").addEventListener("click", function () { $("fbLogin").classList.add("hidden"); });
+  $("btnFbLogout").addEventListener("click", function () { app.fbRefresh = ""; fbTok = { id: "", exp: 0 }; persist(); try { if (fbES) fbES.close(); } catch (e) {} fbState = "login"; updateLive(); $("fbLoginMsg").textContent = "로그아웃했습니다."; });
+  $("btnFbLogin").addEventListener("click", function () {
+    var k = $("fbApiKeyIn").value.trim(), em = $("fbEmailIn").value.trim(), pw = $("fbPwIn").value;
+    if (!k || !em || !pw) { $("fbLoginMsg").textContent = "API 키, 이메일, 비밀번호를 모두 입력하세요."; return; }
+    app.fbApiKey = k; persist(); $("fbLoginMsg").textContent = "로그인 중…";
+    fbSignIn(em, pw).then(function () { $("fbPwIn").value = ""; $("fbLoginMsg").textContent = "✔ 로그인했습니다. 즉시 전달을 시작합니다."; fbStart(); setTimeout(function () { $("fbLogin").classList.add("hidden"); }, 1200); },
+      function (e) { $("fbLoginMsg").textContent = "✖ " + ((e && e.message) || "로그인 실패"); });
+  });
+  if (fbKey() && !app.fbRefresh) fbLoginUi();            /* API 키는 있는데 아직 로그인 전이면 자동으로 로그인 칸을 엽니다 */
+}
+(function () {
+  var _as3 = applyScan;
+  applyScan = function (it, mode, qty) {
+    var a = it.inQty, b = it.outQty, car = app.activeCarNo;
+    _as3(it, mode, qty);
+    var di = it.inQty - a, dout = it.outQty - b;
+    if (di || dout) fbEmit({ t: "scan", car: car, code: it.code, name: it.koName || it.rawName, din: di, dout: dout });
+  };
+  var _cr3 = confirmRegister;
+  confirmRegister = function () {
+    var car = app.activeCarNo, r = rec(), n = r.items.length;
+    _cr3();
+    var r2 = app.cars[car];
+    if (r2 && r2.items.length > n) { var it = r2.items[r2.items.length - 1]; fbEmit({ t: "reg", car: car, code: it.code, name: it.koName || it.rawName, item: { code: it.code, rawName: it.rawName, koName: it.koName, price: it.price, quoteQty: it.quoteQty, inQty: it.inQty, outQty: it.outQty } }); }
+  };
+  var _di = deleteItems;
+  deleteItems = function (list) {
+    var car = app.activeCarNo, n0 = rec().items.length, codes = list.map(function (x) { return x.code; }), names = list.map(function (x) { return x.koName || x.rawName; });
+    _di(list);
+    var r2 = app.cars[car]; if (r2 && r2.items.length < n0) fbEmit({ t: "del", car: car, codes: codes, names: names.slice(0, 5) });
+  };
+})();
+/* ================= 실시간 연동 표시 · 멈춤 방지 ================= */
+function fetch(url, opts) {      /* 응답이 없는 요청 때문에 자동 갱신이 영영 멈추지 않도록 20초 제한 */
+  var o = opts || {}, ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  if (ctl) { o = Object.assign({}, o, { signal: ctl.signal }); setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 20000); }
+  return window.fetch(url, o);
+}
+var pollStart = 0;
+(function () {
+  var _poll = pollSheet;
+  pollSheet = function () {
+    if (polling && Date.now() - pollStart > 45000) polling = false;        /* 멈춘 갱신 해제 */
+    var was = polling; _poll.apply(this, arguments); if (!was && polling) pollStart = Date.now();
+  };
+  var _ss4 = setStatus;
+  setStatus = function (m, k) {
+    var x = /자동 동기화 정상 \((.*?) 확인\)/.exec(m); if (x) syncHealth.lastPoll = x[1];
+    var y = /상대방 변경 반영: (.*?) \((.*?)\)/.exec(m); if (y) { syncHealth.lastPoll = y[2]; syncHealth.lastRemote = y[2] + " · " + y[1].trim(); }
+    if (/자동 갱신 실패/.test(m)) syncHealth.pollErr = m; else if (x || y) syncHealth.pollErr = "";
+    _ss4(m, k); updateLive();
+  };
+})();
+function updateLive() {
+  var e = $("shLive"); if (!e) return;
+  var sec = Math.max(2, Number(app.pollSec) || 3), t = (fbState === "on" ? "⚡ 즉시 전달 연결됨 · " : (fbState === "login" ? "⚡ 즉시 전달: 🔐 로그인 필요 · " : fbState === "connecting" ? "⚡ 즉시 전달 연결 중… · " : "⚡ 즉시 전달 꺼짐 · ")) + "시트 확인 " + sec + "초마다";
+  if (syncHealth.pollErr) t = "🔄 ⚠ " + syncHealth.pollErr.replace(/^동기화 상태: /, "");
+  else if (document.hidden) t += " · (이 탭이 가려져 있으면 멈춥니다)";
+  if (syncHealth.lastPoll) t += " · 마지막 확인 " + syncHealth.lastPoll;
+  if (syncHealth.lastRemote) t += " · 마지막 반영: " + syncHealth.lastRemote;
+  e.textContent = t;
+}
 /* ================= 동기화 상태 · 점검 ================= */
 var orphanSet = {}, orphanChecking = {}, syncHealth = { err: "", lastOk: "", lastVerify: {}, vf: {} };
 function checkOrphan(k) {
@@ -1904,7 +2137,7 @@ function diagShow(t) { $("diagOut").textContent = t; $("diagBox").classList.remo
 function sn(t, n) { return String(t == null ? "" : t).replace(/\s+/g, " ").slice(0, n || 160); }
 function runDiag() {
   var L = [], url = (app.sheetUrl || "").trim(), now = function () { return new Date().toLocaleTimeString("ko-KR", { hour12: false }); };
-  L.push("[점검 " + now() + "] 앱 버전: v9 · " + (IS_PHONE ? "휴대폰" : "PC") + " · " + (location.protocol === "https:" ? "https" : location.protocol) + " · " + location.host);
+  L.push("[점검 " + now() + "] 앱 버전: v15 · " + (IS_PHONE ? "휴대폰" : "PC") + " · " + (location.protocol === "https:" ? "https" : location.protocol) + " · " + location.host);
   L.push("주소: " + (url ? url.replace(/^(https:\/\/script\.google\.com\/macros\/s\/)(.{8}).*(\/\w+)$/, "$1$2…$3") : "(없음)") + (url === DEFAULT_URL ? " (앱 기본값과 같음)" : " (앱 기본값과 다름)"));
   L.push("토큰: " + (app.token ? app.token.length + "자 · 끝 4자리 " + app.token.slice(-4) : "없음") + (DEFAULT_TOKEN ? (app.token === DEFAULT_TOKEN ? " (앱 기본값과 같음)" : " (앱 기본값과 다름)") : "") + " · 자동 저장 " + (app.autoSync ? "켜짐" : "꺼짐"));
   L.push("마지막 오류: " + (syncHealth.err || "없음"));
@@ -1950,7 +2183,7 @@ function verifyPushed(c) {
   var _ss3 = setStatus;
   setStatus = function (m, k) {
     _ss3(m, k);
-    if (k === "err" || k === "unk") { if (/저장|전송|네트워크|충돌|다른 사용자/.test(m) && !/엑셀/.test(m)) syncHealth.err = String(m).replace(/^동기화 상태: /, ""); }
+    if (k === "err" || k === "unk") { if (/저장|전송|네트워크|충돌|다른 사용자|자동 갱신 실패/.test(m) && !/엑셀/.test(m)) syncHealth.err = String(m).replace(/^동기화 상태: /, ""); }
     else if (/저장 완료/.test(m)) { if (!Object.keys(syncHealth.vf).length) syncHealth.err = ""; syncHealth.lastOk = new Date().toLocaleTimeString("ko-KR", { hour12: false }); }
     updateSyncBadge();
   };
@@ -1963,6 +2196,7 @@ function verifyPushed(c) {
 })();
 function bindSyncHealth() {
   $("btnSyncNow").addEventListener("click", syncNow);
+  $("btnPullNow").addEventListener("click", function () { lastInputAt = 0; polling = false; setStatus("다른 기기 변경 가져오는 중…", ""); pollSheet(); });
   $("btnDiag").addEventListener("click", runDiag);
   $("btnConn").addEventListener("click", editConn);
   $("btnDiagClose").addEventListener("click", function () { $("diagBox").classList.add("hidden"); });
@@ -1977,13 +2211,18 @@ function bindSyncHealth() {
     ks.forEach(function (k) { (app.cars[k].files || []).slice().forEach(function (fl) { idbDel(fl.id); }); delete app.cars[k]; delete orphanSet[k]; delete missCount[k]; });
     ensureAtLeastOneCar(); persist(); syncInputs(); render();
   });
-  setInterval(updateSyncBadge, 3000); updateSyncBadge();
+  setInterval(function () { updateSyncBadge(); updateLive(); }, 3000); updateSyncBadge(); updateLive();
 }
 function bindRealtime() {
-  bindSyncHealth();
+  bindSyncHealth(); bindFbLogin(); fbStart();
   $("btnRefreshApp").addEventListener("click", refreshApp);
   $("lnkRefreshApp").addEventListener("click", function (e) { e.preventDefault(); refreshApp(); });
-  $("pollSec").value = String(app.pollSec || 5);
+  if (app.pollSecV !== 12) { app.pollSecV = 12; app.pollSec = 3; persist(); }      /* 기본 갱신 간격 3초 */
+  $("followScan").checked = (app.followScan === undefined) ? !IS_PHONE : app.followScan !== false;
+  if (app.followScan === undefined) app.followScan = $("followScan").checked;
+  $("followScan").addEventListener("change", function () { app.followScan = $("followScan").checked; persist(); });
+  setInterval(renderFeed, 3000);
+  $("pollSec").value = String(app.pollSec || 3);
   $("pollSec").addEventListener("change", function (e) { app.pollSec = Number(e.target.value) || 5; persist(); });
   $("btnScanOnly").addEventListener("click", function () { try { sessionStorage.removeItem("fullMode"); } catch (e) {} setScanOnly(true, true); });
   $("btnExitScanOnly").addEventListener("click", function () { setScanOnly(false); });
@@ -1994,7 +2233,7 @@ function bindRealtime() {
   app.scanOnly = /[?&]scan=1\b/.test(q) || (IS_PHONE && !wantFull);   /* 휴대폰은 기본이 스캔 화면 (전체 화면은 '전체 화면' 버튼 또는 ?admin=1) */
   bindScanFirst();
   if (app.scanOnly) { setScanOnly(true, false); if (IS_PHONE && app.camAuto === true && sheetConfigOk(true)) setTimeout(function () { scanState.vinArmed = false; startCam(); }, 300); }
-  (function loop() { setTimeout(function () { try { pollSheet(); } catch (e) {} loop(); }, Math.max(2, Number(app.pollSec) || 5) * 1000); })();
+  (function loop() { setTimeout(function () { try { pollSheet(); } catch (e) {} loop(); }, Math.max(2, Number(app.pollSec) || 3) * 1000); })();
 }
 
 /* ================= 사진으로 스캔 ================= */
@@ -2248,7 +2487,7 @@ function applyScan(it, mode, qty) {
     scanMsg("출고 -" + qty + " · " + label + " · 현재고 " + (it.inQty - it.outQty) + "개", "ok"); scanHistAdd("출고 -" + qty + " · " + label);
   } else {
     it.inQty += qty; addLog("스캔 입고 +" + qty + "개 | " + it.koName + " [" + it.code + "] (" + fmt(it.price * qty) + ")");
-    var over = it.inQty > it.quoteQty;
+    var over = !isStockKey(app.activeCarNo) && it.inQty > it.quoteQty;   /* 차종 재고는 견적수량 개념이 없음 */
     scanMsg("입고 +" + qty + " · " + label + " · 입고 " + it.inQty + "/" + it.quoteQty + (over ? " (견적수량 초과 주의)" : ""), over ? "warn" : "ok");
     scanHistAdd("입고 +" + qty + " · " + label);
   }
@@ -2280,7 +2519,7 @@ function processScan(raw) {
   var mode = scanMode(), qty = scanQtyVal(), r = rec();
   var it = findByScan(r, code);
   if (it) { hideRegForm(); applyScan(it, mode, qty); return; }
-  var other = findInOtherCars(code);
+  var other = isStockKey(app.activeCarNo) ? null : findInOtherCars(code);   /* 차종 재고에서 스캔할 때는 다른 차량으로 넘기지 않고 이 재고에 등록/입고 */
   if (other && confirm("품번 " + code + " 은(는) 차량 " + other.carNo + " 에 등록돼 있습니다.\n해당 차량으로 전환해서 처리할까요?\n(취소 = 현재 차량 " + app.activeCarNo + " 에 신규 등록)")) {
     hideRegForm(); switchToCar(other.carNo, false); applyScan(findByScan(rec(), code) || other.item, mode, qty); return;
   }
