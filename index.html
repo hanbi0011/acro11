@@ -191,6 +191,12 @@ body.scanonly .showable{order:4}
 #pendingPanel .pend-row{padding:10px;border-bottom:1px dashed #e5e7eb;display:grid;grid-template-columns:minmax(160px,1.2fr) minmax(160px,1.6fr) 90px 80px auto;gap:8px;align-items:end}
 #pendingPanel .pend-row .hd{grid-column:1 / -1;font-size:13px}
 @media(max-width:760px){#pendingPanel .pend-row{grid-template-columns:1fr 1fr}}
+
+#pendingPanel .pend-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;padding:12px 10px}
+#pendingPanel .pend-row .full{grid-column:1 / -1}
+#pendingPanel .pend-img{max-width:200px;max-height:150px;border-radius:8px;border:1px solid #d1d5db;cursor:zoom-in;display:block}
+#pendingPanel .pend-img.big{max-width:100%;max-height:75vh;cursor:zoom-out}
+#pendingPanel .ocr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .hidden{display:none}
 .modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
 .modal-backdrop.hidden{display:none}
@@ -206,7 +212,7 @@ body.scanonly .showable{order:4}
 <div class="container">
  <div class="header">
  <div>
- <h1>부품 입출고 관리 시스템 v2 <span id="verTag" class="pill" style="vertical-align:middle">v17 · 차량삭제</span></h1>
+ <h1>부품 입출고 관리 시스템 v2 <span id="verTag" class="pill" style="vertical-align:middle">v19 · 재고중복경고</span></h1>
  <div class="sub">차량별 관리 · 공급처(청주 BYD / 대전 BYD / 대전 지프) · 구글 시트 저장 · 엑셀 실시간 새로고침 · 바코드 스캔 연동</div>
  </div>
  <div class="btn-group">
@@ -331,7 +337,7 @@ body.scanonly .showable{order:4}
   <div class="panel" id="scanBar">
     <div class="row"><strong>📱 스캔</strong><span id="scanCnt" class="pill">오늘 0건</span><label class="pill" style="display:inline-flex;gap:4px;align-items:center;margin:0"><input id="camAuto" type="checkbox" style="width:auto;margin:0" /> 시작 시 실시간 카메라</label><select id="scanCarSel" style="flex:1;min-width:150px"></select><button id="btnScanList" class="small" type="button">📋 목록·삭제</button><button id="btnExitScanOnly" class="small" type="button">전체 화면</button></div>
     <div id="scanSyncLbl" class="sub">스캔하면 바로 구글 시트에 저장됩니다.</div>
-    <div class="sub" style="margin-top:4px">버전 v17 (선택 차량 삭제) · <a href="#" id="lnkRefreshApp">최신 버전으로 새로고침</a></div>
+    <div class="sub" style="margin-top:4px">버전 v19 (재고 중복 경고) · <a href="#" id="lnkRefreshApp">최신 버전으로 새로고침</a></div>
   </div>
   <div class="panel scan-panel" id="scanPanel">
     <div class="panel-head-row">
@@ -363,6 +369,7 @@ body.scanonly .showable{order:4}
     </div>
     <div id="scanReg" class="scan-reg hidden">
       <div style="font-weight:700;margin-bottom:8px">등록되지 않은 품번입니다. 신규 등록할까요?</div>
+      <div id="regHave" class="scan-msg warn hidden" style="margin:0 0 8px"></div>
       <div class="scan-reg-grid">
         <div><label for="regCode">품번(바코드)</label><input id="regCode" /></div>
         <div><label for="regName">부품명 (한글 또는 영문)</label><input id="regName" placeholder="예: ALLOY WHEEL" /></div>
@@ -1619,7 +1626,7 @@ function offerStockUse(vr, list) {
   });
   if (!plan.length) return 0;
   var tot = plan.reduce(function (a, p) { return a + p.q; }, 0);
-  var msg = "견적 품목 중 차종별 재고에 이미 있는 부품이 " + plan.length + "건 있습니다.\n\n" +
+  var msg = "⚠ 이미 가지고 있는 부품입니다.\n견적 품목 중 차종별 재고에 이미 있는 부품이 " + plan.length + "건 있습니다.\n\n" +
     plan.slice(0, 10).map(function (p) { return "- " + p.vi.code + " | " + p.vi.koName + " | " + stockLabel(p.key) + " 재고 " + (p.si.inQty - p.si.outQty) + "개 → " + p.q + "개 사용"; }).join("\n") +
     (plan.length > 10 ? "\n... 외 " + (plan.length - 10) + "건" : "") +
     "\n\n[확인] 재고에서 사용 (재고 " + tot + "개 출고 + 이 차량 " + tot + "개 입고 처리)\n[취소] 그대로 두기 (이 차량은 입고대기, 재고는 유지)";
@@ -2053,6 +2060,10 @@ function fbPrune() {         /* 하루 지난 이벤트 정리 */
       if (n) fbReq("/events.json", { method: "PATCH", body: JSON.stringify(m) }).catch(function () {});
     }).catch(function () {});
   } catch (e) {}
+  try { fbReq("/pending.json", {}, "orderBy=%22ts%22&endAt=" + cut).then(function (r) { return r.json(); }).then(function (o) {
+    if (!o || typeof o !== "object" || o.error) return; var m = {}, n = 0; Object.keys(o).forEach(function (k) { m[k] = null; n++; });
+    if (n) fbReq("/pending.json", { method: "PATCH", body: JSON.stringify(m) }).catch(function () {});
+  }).catch(function () {}); } catch (e) {}
   setTimeout(fbPrune, 6 * 3600 * 1000);
 }
 function fbLoginUi() {
@@ -2134,28 +2145,89 @@ function bindCarDel() {
   $("btnCarDelNone").addEventListener("click", function () { Array.prototype.forEach.call(document.querySelectorAll("#carDelList .cdchk"), function (c) { c.checked = false; }); });
   $("btnCarDelGo").addEventListener("click", doCarDel);
 }
+
+/* ================= 재고에 이미 있는 부품 경고 ================= */
+function findInOtherVehicles(code) {
+  var keys = Object.keys(app.cars);
+  for (var i = 0; i < keys.length; i++) {
+    if (keys[i] === app.activeCarNo || isStockKey(keys[i])) continue;
+    var it = findByScan(app.cars[keys[i]], code); if (it) return { carNo: keys[i], item: it };
+  }
+  return null;
+}
+function stockHave(code, carKey) {
+  if (!code || isStockKey(carKey || app.activeCarNo)) return [];
+  var n = normCode(code), out = [];
+  stockKeys().forEach(function (k) {
+    var r = app.cars[k]; if (!r) return;
+    r.items.forEach(function (it) { if (normCode(it.code) === n) { var st = it.inQty - it.outQty; if (st > 0) out.push({ key: k, name: it.koName || it.rawName, stock: st }); } });
+  });
+  return out;
+}
+function haveMsg(code, carKey) {
+  var h = stockHave(code, carKey); if (!h.length) return "";
+  return "⚠ 이미 가지고 있는 부품입니다 — " + h.map(function (x) { return stockLabel(x.key) + " 재고 " + x.stock + "개"; }).join(", ") + " (" + h[0].name + ")";
+}
+(function () {
+  var _srf5 = showRegForm;
+  showRegForm = function (code, snap) {
+    _srf5(code, snap);
+    var m = haveMsg($("regCode").value.trim() || code, app.activeCarNo), e = $("regHave");
+    if (e) { e.textContent = m; e.classList.toggle("hidden", !m); }
+    if (m) scanMsg(m, "warn");
+  };
+  var _hrf5 = hideRegForm;
+  hideRegForm = function () { _hrf5(); var e = $("regHave"); if (e) e.classList.add("hidden"); };
+  var _cr5 = confirmRegister;
+  confirmRegister = function () {
+    var m = haveMsg($("regCode").value.trim(), app.activeCarNo);
+    if (m && !confirm(m + "\n\n그래도 이 차량에 새로 등록할까요?")) return;
+    _cr5();
+  };
+})();
 /* ================= 확인 대기 스캔(폰 → PC) · 차종 재고 공유 ================= */
 var pend = {}, pendEdit = {}, myPendKey = "", myPendSeen = false, myPendSnap = "", fbES2 = { pend: null, groups: null };
 function fbKeyOf(t) { return encodeURIComponent(String(t)).replace(/\./g, "%2E").replace(/\*/g, "%2A"); }
 function fbPut(path, val, method) { try { return fbReq(path + ".json", { method: method || "PUT", body: val === null ? undefined : JSON.stringify(val) }).catch(function () {}); } catch (e) { return Promise.resolve(); } }
 function fbDel(path) { try { return fbReq(path + ".json", { method: "DELETE" }).catch(function () {}); } catch (e) { return Promise.resolve(); } }
 /* --- 폰: 미등록 품번을 스캔하면 바로 PC '확인 대기'로 올림 --- */
-function pendValues() { return { name: $("regName").value.trim(), price: $("regPrice").value.trim(), q: $("regQty").value.trim() }; }
+var photoPendKey = "", photoPendSeen = false, photoPendSnap = "", lastThumb = "", lastThumbT = 0;
+function ocrChipTexts(id) { return Array.prototype.map.call(document.querySelectorAll("#" + id + " .chip"), function (c) { return c.textContent; }); }
+function pendValues() { return { name: $("regName").value.trim(), price: $("regPrice").value.trim(), q: $("regQty").value.trim(), names: ocrChipTexts("ocrChips") }; }
+function makeThumb(cv) {
+  try { var sc = Math.min(1, 640 / Math.max(cv.width, cv.height)), o = document.createElement("canvas"); o.width = Math.max(1, Math.round(cv.width * sc)); o.height = Math.max(1, Math.round(cv.height * sc));
+    o.getContext("2d").drawImage(cv, 0, 0, o.width, o.height); var u = o.toDataURL("image/jpeg", 0.6); return /^data:image/.test(u) ? u : ""; } catch (e) { return ""; }
+}
 function pendSend(code) {
   var v = pendValues(), mode = scanMode(); if (mode === "out") return;
+  var img = (lastThumb && Date.now() - lastThumbT < 60000) ? lastThumb : ""; lastThumb = "";
   myPendKey = fbKeyOf(app.activeCarNo + "|" + normCode(code)); myPendSeen = false; myPendSnap = JSON.stringify(v);
-  fbPut("/pending/" + myPendKey, { car: app.activeCarNo, code: code, mode: mode, qty: scanQtyVal(), name: v.name, price: v.price, q: v.q, dev: FB_DEV, ts: Date.now() });
+  var o = { car: app.activeCarNo, code: code, mode: mode === "reg" ? "reg" : "in", qty: scanQtyVal(), name: v.name, price: v.price, q: v.q, names: v.names, dev: FB_DEV, ts: Date.now() };
+  if (img) o.img = img; fbPut("/pending/" + myPendKey, o);
 }
 function pendClear() { if (myPendKey) { var k = myPendKey; myPendKey = ""; fbDel("/pending/" + k); } }
+/* 📸 사진으로 스캔: 사진을 찍는 즉시 PC '확인 대기'에 사진이 뜨고, 인식 결과가 나오면 이어서 채워짐 */
+function photoPendStart() {
+  photoPendClear(); photoPendKey = fbKeyOf(app.activeCarNo + "|photo|" + Date.now()); photoPendSeen = false; photoPendSnap = "";
+  var o = { car: app.activeCarNo, code: "", photo: true, mode: scanMode() === "reg" ? "reg" : "in", qty: scanQtyVal(), name: "", price: "", q: "1", status: "사진 올라옴 — 인식 중…", dev: FB_DEV, ts: Date.now() };
+  if (lastThumb) o.img = lastThumb; fbPut("/pending/" + photoPendKey, o);
+}
+function photoPendUpdate(o) { if (photoPendKey) fbPut("/pending/" + photoPendKey, o, "PATCH"); }
+function photoPendClear() { if (photoPendKey) { var k = photoPendKey; photoPendKey = ""; fbDel("/pending/" + k); } }
 (function () {
   var _srf = showRegForm;
   showRegForm = function (code, snap) { _srf(code, snap); pendSend($("regCode").value.trim() || code); };
   var _hrf = hideRegForm;
   hideRegForm = function () { _hrf(); pendClear(); };
   setInterval(function () {                                  /* 폰에서 이름/단가를 고치거나 글자 인식이 끝나면 PC에도 갱신 */
-    if (!myPendKey || $("scanReg").classList.contains("hidden")) return;
-    var v = pendValues(), snap = JSON.stringify(v);
-    if (snap !== myPendSnap) { myPendSnap = snap; fbPut("/pending/" + myPendKey, { name: v.name, price: v.price, q: v.q }, "PATCH"); }
+    if (myPendKey && !$("scanReg").classList.contains("hidden")) {
+      var v = pendValues(), snap = JSON.stringify(v);
+      if (snap !== myPendSnap) { myPendSnap = snap; fbPut("/pending/" + myPendKey, v, "PATCH"); }
+    }
+    if (photoPendKey && !$("photoPick").classList.contains("hidden")) {
+      var pv = { code: $("ppCode").value.trim(), name: $("ppName").value.trim() }, ps = JSON.stringify(pv);
+      if (ps !== photoPendSnap) { photoPendSnap = ps; fbPut("/pending/" + photoPendKey, pv, "PATCH"); }
+    }
   }, 1500);
   var _cs = createStockGroup;
   createStockGroup = function () { var k = _cs(); if (k) fbPut("/groups/" + fbKeyOf(stockLabel(k)), { name: stockLabel(k), ts: Date.now() }); return k; };
@@ -2170,7 +2242,7 @@ function pendApply(path, data, type) {
   } else { var o = pend[parts[0]] || (pend[parts[0]] = {}); if (data === null) delete o[parts[1]]; else o[parts[1]] = data; }
   Object.keys(pend).forEach(function (k) {
     if (before.indexOf(k) < 0 && pend[k] && pend[k].dev !== FB_DEV && !app.scanOnly) {
-      var t = $("liveToast"); if (t) { t.textContent = "📥 폰에서 미등록 품번 스캔: " + (pend[k].code || "") + " → 확인 대기"; t.className = "on"; clearTimeout(t._h); t._h = setTimeout(function () { t.className = ""; }, 5000); }
+      var t = $("liveToast"); if (t) { t.textContent = pend[k].photo ? "📸 폰에서 사진이 올라왔습니다 → 확인 대기" : "📥 폰에서 미등록 품번 스캔: " + (pend[k].code || "") + " → 확인 대기"; t.className = "on"; clearTimeout(t._h); t._h = setTimeout(function () { t.className = ""; }, 5000); }
       try { scanBeep(false); } catch (e) {}
     }
   });
@@ -2178,36 +2250,58 @@ function pendApply(path, data, type) {
     if (pend[myPendKey]) myPendSeen = true;
     else if (myPendSeen && !$("scanReg").classList.contains("hidden")) { myPendSeen = false; myPendKey = ""; _hrf2(); scanMsg("PC에서 등록/처리했습니다.", "ok"); }
   }
+  if (photoPendKey) {
+    if (pend[photoPendKey]) photoPendSeen = true;
+    else if (photoPendSeen) { photoPendSeen = false; photoPendKey = ""; $("photoPick").classList.add("hidden"); scanMsg("PC에서 등록/처리했습니다.", "ok"); }
+  }
   renderPending();
 }
 function _hrf2() { scanState.pendingCode = ""; $("scanReg").classList.add("hidden"); }
+function carOptions(sel) {
+  return Object.keys(app.cars).filter(function (k) { return !app.cars[k].placeholder; }).map(function (k) { return '<option value="' + escapeHtml(k) + '"' + (k === sel ? " selected" : "") + ">" + escapeHtml(carDisplayName(k)) + "</option>"; }).join("");
+}
 function renderPending() {
   var box = $("pendList"), panel = $("pendingPanel"); if (!box) return;
-  var ks = Object.keys(pend).filter(function (k) { return pend[k] && pend[k].code; });
+  var ks = Object.keys(pend).filter(function (k) { return pend[k] && (pend[k].code || pend[k].photo); });
   $("pendCnt").textContent = ks.length;
-  panel.classList.toggle("hidden", !ks.length || !!app.scanOnly);
-  if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;      /* 입력 중에는 덮어쓰지 않음 */
+  panel.classList.toggle("hidden", !!app.scanOnly);
+  if (box.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;      /* 입력 중에는 덮어쓰지 않음 */
+  if (!ks.length) { box.innerHTML = '<div class="sub">' + (fbState === "on" ? "대기 중인 스캔이 없습니다. 폰에서 <b>📸 사진으로 스캔</b>을 하면 여기에 바로 뜹니다." : "⚠ 즉시 전달이 연결되지 않았습니다. 위의 <b>🔐 즉시 전달 로그인</b>을 해 주세요.") + "</div>"; return; }
+  function chips(arr, kind) { return (arr || []).slice(0, 6).map(function (c) { return '<button type="button" class="chip" data-chip="' + kind + '" data-text="' + escapeHtml(c) + '">' + escapeHtml(c) + "</button>"; }).join(""); }
   box.innerHTML = ks.map(function (k) {
-    var p = pend[k], ed = pendEdit[k] || {}, nm = ed.name !== undefined ? ed.name : (p.name || ""), pr = ed.price !== undefined ? ed.price : (p.price || ""), q = ed.q !== undefined ? ed.q : (p.q || "1");
-    var mode = p.mode === "reg" ? "신규 등록만" : "입고 +" + (p.qty || 1);
-    return '<div class="pend-row" data-k="' + escapeHtml(k) + '"><div class="hd"><b>' + escapeHtml(carDisplayName(p.car)) + '</b> · 품번 <b>' + escapeHtml(p.code) + '</b> · ' + escapeHtml(mode) + '</div>' +
-      '<div><label>부품명</label><input class="pn" value="' + escapeHtml(nm) + '" placeholder="부품명 입력" /></div><div><label>단가</label><input class="pp" inputmode="numeric" value="' + escapeHtml(pr) + '" /></div>' +
-      '<div><label>견적수량</label><input class="pq" type="number" min="0" value="' + escapeHtml(q) + '" /></div><div></div>' +
-      '<div class="btn-group"><button type="button" class="small success" data-pact="ok">등록·처리</button><button type="button" class="small danger" data-pact="no">삭제</button></div></div>';
+    var p = pend[k], ed = pendEdit[k] || {};
+    function v(f, d) { return ed[f] !== undefined ? ed[f] : ((p[f] !== undefined && p[f] !== null) ? p[f] : d); }
+    return '<div class="pend-row" data-k="' + escapeHtml(k) + '">' +
+      (p.status ? '<div class="full sub">' + escapeHtml(p.status) + "</div>" : "") +
+      '<div class="full scan-msg warn have' + (haveMsg(v("code", ""), v("car", "")) ? "" : " hidden") + '" style="margin:0">' + escapeHtml(haveMsg(v("code", ""), v("car", ""))) + "</div>" +
+      (p.img ? '<div class="full"><img class="pend-img" src="' + escapeHtml(p.img) + '" alt="폰에서 올린 사진" title="누르면 크게" /></div>' : "") +
+      '<div><label>차량</label><select class="pcar">' + carOptions(v("car", "")) + "</select></div>" +
+      '<div><label>품번</label><input class="pcode" value="' + escapeHtml(v("code", "")) + '" placeholder="품번" /></div>' +
+      '<div><label>부품명</label><input class="pn" value="' + escapeHtml(v("name", "")) + '" placeholder="부품명 입력" /></div>' +
+      '<div><label>단가</label><input class="pp" inputmode="numeric" value="' + escapeHtml(v("price", "")) + '" /></div>' +
+      '<div><label>입고수량</label><input class="pqty" type="number" min="0" value="' + escapeHtml(v("qty", 1)) + '" /></div>' +
+      '<div><label>견적수량</label><input class="pq" type="number" min="0" value="' + escapeHtml(v("q", "1")) + '" /></div>' +
+      '<div><label>처리</label><select class="pmode"><option value="in"' + (v("mode", "in") !== "reg" ? " selected" : "") + '>등록 + 입고</option><option value="reg"' + (v("mode", "in") === "reg" ? " selected" : "") + ">등록만</option></select></div>" +
+      ((p.codes && p.codes.length) ? '<div class="full"><span class="sub">품번 후보</span><div class="ocr-chips">' + chips(p.codes, "pcode") + "</div></div>" : "") +
+      ((p.names && p.names.length) ? '<div class="full"><span class="sub">부품명 후보</span><div class="ocr-chips">' + chips(p.names, "pn") + "</div></div>" : "") +
+      '<div class="full btn-group"><button type="button" class="small success" data-pact="ok">등록·처리</button><button type="button" class="small danger" data-pact="no">삭제</button></div></div>';
   }).join("");
 }
 function pendConfirm(k) {
-  var p = pend[k]; if (!p) return; var ed = pendEdit[k] || {}, row = document.querySelector('.pend-row[data-k="' + k.replace(/"/g, "") + '"]');
-  var name = (row ? row.querySelector(".pn").value : (ed.name !== undefined ? ed.name : p.name || "")).trim();
-  var price = parseNum(row ? row.querySelector(".pp").value : (ed.price !== undefined ? ed.price : p.price || "")); if (!isFinite(price) || price < 0) price = 0;
-  var qq = parseNum(row ? row.querySelector(".pq").value : (ed.q !== undefined ? ed.q : p.q || "1")); if (!isFinite(qq) || qq < 0) qq = 1;
-  if (!name) { alert("부품명을 입력하세요."); return; }
-  var r = app.cars[p.car];
-  if (!r) { alert("이 차량(" + carDisplayName(p.car) + ") 목록을 아직 불러오지 못했습니다. 몇 초 뒤 다시 눌러 주세요."); return; }
-  var inQ = p.mode === "reg" ? 0 : (Number(p.qty) || 1); if (qq < inQ) qq = inQ;
-  var it = findByScan(r, p.code), car = p.car;
+  var p = pend[k]; if (!p) return; var row = document.querySelector('.pend-row[data-k="' + k.replace(/"/g, "") + '"]'); if (!row) return;
+  var car = row.querySelector(".pcar").value, code = row.querySelector(".pcode").value.trim(), name = row.querySelector(".pn").value.trim(), mode = row.querySelector(".pmode").value;
+  var price = parseNum(row.querySelector(".pp").value); if (!isFinite(price) || price < 0) price = 0;
+  var qq = parseNum(row.querySelector(".pq").value); if (!isFinite(qq) || qq < 0) qq = 1;
+  var qty = parseNum(row.querySelector(".pqty").value); if (!isFinite(qty) || qty < 0) qty = 1;
+  if (!code) { alert("품번을 입력하세요. (사진 속 글자 후보를 누르거나 직접 입력)"); return; }
+  var r = app.cars[car];
+  if (!r) { alert("이 차량(" + carDisplayName(car) + ") 목록을 아직 불러오지 못했습니다. 몇 초 뒤 다시 눌러 주세요."); return; }
+  var it = findByScan(r, code), inQ = mode === "reg" ? 0 : Math.max(1, qty);
   if (!it) {
-    var o = { code: p.code, rawName: name, price: price, quoteQty: qq, inQty: inQ }; if (hasKorean(name)) o.koName = name;
+    var hm = haveMsg(code, car); if (hm && !confirm(hm + "\n\n그래도 이 차량에 새로 등록할까요?")) return;
+    if (!name) { alert("부품명을 입력하세요."); return; }
+    if (qq < inQ) qq = inQ;
+    var o = { code: code, rawName: name, price: price, quoteQty: qq, inQty: inQ }; if (hasKorean(name)) o.koName = name;
     it = newItem(o); r.items.push(it); addLog("확인 대기에서 등록 | " + it.koName + " [" + it.code + "] 입고 " + inQ, car);
     fbEmit({ t: "reg", car: car, code: it.code, name: it.koName || it.rawName, item: { code: it.code, rawName: it.rawName, koName: it.koName, price: it.price, quoteQty: it.quoteQty, inQty: it.inQty, outQty: it.outQty } });
   } else if (inQ) { it.inQty += inQ; addLog("확인 대기에서 입고 +" + inQ + " | " + it.code, car); fbEmit({ t: "scan", car: car, code: it.code, name: it.koName || it.rawName, din: inQ, dout: 0 }); }
@@ -2217,10 +2311,15 @@ function pendConfirm(k) {
 function bindPending() {
   var box = $("pendList");
   box.addEventListener("input", function (e) {
-    var row = e.target.closest ? e.target.closest(".pend-row") : null; if (!row) return; var k = row.getAttribute("data-k"), ed = pendEdit[k] || (pendEdit[k] = {});
-    if (e.target.classList.contains("pn")) ed.name = e.target.value; if (e.target.classList.contains("pp")) ed.price = e.target.value; if (e.target.classList.contains("pq")) ed.q = e.target.value;
+    var row = e.target.closest ? e.target.closest(".pend-row") : null; if (!row) return; var k = row.getAttribute("data-k"), ed = pendEdit[k] || (pendEdit[k] = {}), c = e.target.classList;
+    if (c.contains("pn")) ed.name = e.target.value; else if (c.contains("pp")) ed.price = e.target.value; else if (c.contains("pq")) ed.q = e.target.value;
+    else if (c.contains("pcode")) ed.code = e.target.value; else if (c.contains("pqty")) ed.qty = e.target.value; else if (c.contains("pcar")) ed.car = e.target.value; else if (c.contains("pmode")) ed.mode = e.target.value;
+    if (c.contains("pcode") || c.contains("pcar")) { var hv = row.querySelector(".have"), m = haveMsg(row.querySelector(".pcode").value.trim(), row.querySelector(".pcar").value); if (hv) { hv.textContent = m; hv.classList.toggle("hidden", !m); } }
   });
   box.addEventListener("click", function (e) {
+    var im = e.target.closest ? e.target.closest(".pend-img") : null; if (im) { im.classList.toggle("big"); return; }
+    var ch = e.target.closest ? e.target.closest("[data-chip]") : null;
+    if (ch) { var rw = ch.closest(".pend-row"), inp = rw.querySelector(ch.getAttribute("data-chip") === "pn" ? ".pn" : ".pcode"); inp.value = ch.getAttribute("data-text"); inp.dispatchEvent(new Event("input", { bubbles: true })); return; }
     var b = e.target.closest ? e.target.closest("[data-pact]") : null; if (!b) return; var row = b.closest(".pend-row"), k = row.getAttribute("data-k");
     if (b.getAttribute("data-pact") === "ok") pendConfirm(k);
     else if (confirm("이 대기 항목을 삭제할까요? (등록하지 않음)")) { delete pend[k]; delete pendEdit[k]; fbDel("/pending/" + k); renderPending(); }
@@ -2228,10 +2327,9 @@ function bindPending() {
   $("stockSum").addEventListener("click", function (e) {
     var b = e.target.closest ? e.target.closest("[data-stock-del]") : null; if (!b) return; var k = b.getAttribute("data-stock-del"), r = app.cars[k]; if (!r) return;
     if (!confirm("차종 재고 '" + stockLabel(k) + "' 를 삭제합니다." + (r.items.length ? "\n(부품 " + r.items.length + "건도 함께 삭제됩니다)" : "") + "\n계속할까요?")) return;
-    (r.files || []).slice().forEach(function (fl) { idbDel(fl.id); });
-    delete app.cars[k]; app.deletedCars = app.deletedCars || {}; app.deletedCars[k] = nowSeoul(); if (sheetConfigOk(true)) purgeFromSheet(k);
-    fbDel("/groups/" + fbKeyOf(stockLabel(k))); ensureAtLeastOneCar(); persist(); syncInputs(); render();
+    removeCar(k, true, false); ensureAtLeastOneCar(); persist(); syncInputs(); render();
   });
+  setInterval(renderPending, 4000); renderPending();
 }
 /* --- 차종 재고 목록을 기기끼리 공유 (빈 재고도 사라지지 않게) --- */
 function groupsApply(path, data, type) {
@@ -2318,7 +2416,7 @@ function diagShow(t) { $("diagOut").textContent = t; $("diagBox").classList.remo
 function sn(t, n) { return String(t == null ? "" : t).replace(/\s+/g, " ").slice(0, n || 160); }
 function runDiag() {
   var L = [], url = (app.sheetUrl || "").trim(), now = function () { return new Date().toLocaleTimeString("ko-KR", { hour12: false }); };
-  L.push("[점검 " + now() + "] 앱 버전: v17 · " + (IS_PHONE ? "휴대폰" : "PC") + " · " + (location.protocol === "https:" ? "https" : location.protocol) + " · " + location.host);
+  L.push("[점검 " + now() + "] 앱 버전: v19 · " + (IS_PHONE ? "휴대폰" : "PC") + " · " + (location.protocol === "https:" ? "https" : location.protocol) + " · " + location.host);
   L.push("주소: " + (url ? url.replace(/^(https:\/\/script\.google\.com\/macros\/s\/)(.{8}).*(\/\w+)$/, "$1$2…$3") : "(없음)") + (url === DEFAULT_URL ? " (앱 기본값과 같음)" : " (앱 기본값과 다름)"));
   L.push("토큰: " + (app.token ? app.token.length + "자 · 끝 4자리 " + app.token.slice(-4) : "없음") + (DEFAULT_TOKEN ? (app.token === DEFAULT_TOKEN ? " (앱 기본값과 같음)" : " (앱 기본값과 다름)") : "") + " · 자동 저장 " + (app.autoSync ? "켜짐" : "꺼짐"));
   L.push("마지막 오류: " + (syncHealth.err || "없음"));
@@ -2478,7 +2576,7 @@ function renderPhotoChips(codes, label) {
 function openPhotoPick(cv) {
   $("photoPick").classList.remove("hidden"); $("ppCode").value = ""; $("ppName").value = "";
   renderOcrChips("ppCodeChips", [], "ppCode"); renderOcrChips("ppNameChips", [], "ppName");
-  setOcrStatus("ppStatus", "글자 인식 준비 중… (처음 1회는 인식 데이터를 내려받습니다)");
+  setOcrStatus("ppStatus", "글자 인식 준비 중… (처음 1회는 인식 데이터를 내려받습니다)"); photoPendUpdate({ status: "바코드를 못 읽어 글자 인식 중…" });
   var lang = ($("ocrLang") && $("ocrLang").value) || "eng+kor";
   ocrState.onProg = function (m) { if (m && m.status) setOcrStatus("ppStatus", (m.status === "recognizing text" ? "글자 인식 중… " : "준비 중… ") + (m.progress != null ? Math.round(m.progress * 100) + "%" : "")); };
   getOcrWorker(lang).then(function (w) { return w.recognize(enhanceForOcr(copyCanvas(cv, 1, false, false))); }).then(function (r) {
@@ -2487,10 +2585,11 @@ function openPhotoPick(cv) {
     renderOcrChips("ppCodeChips", codes, "ppCode"); renderOcrChips("ppNameChips", names, "ppName");
     if (codes.length && !$("ppCode").value) $("ppCode").value = codes[0];
     if (names.length && !$("ppName").value) $("ppName").value = names[0];
+    photoPendUpdate({ codes: codes, names: names, code: $("ppCode").value.trim(), name: $("ppName").value.trim(), status: "글자 인식 완료 — 확인 후 등록하세요" });
     setOcrStatus("ppStatus", (codes.length || names.length) ? "맨 위 후보를 미리 채웠습니다. 틀리면 후보를 누르거나 직접 고치세요 (글자 인식이라 틀릴 수 있음)." : "읽을 수 있는 글자를 찾지 못했습니다. 직접 입력하세요.");
   }, function () { setOcrStatus("ppStatus", "글자 인식을 불러오지 못했습니다 (인터넷 확인). 직접 입력하세요."); });
 }
-function closePhotoPick() { $("photoPick").classList.add("hidden"); setOcrStatus("ppStatus", ""); }
+function closePhotoPick() { $("photoPick").classList.add("hidden"); setOcrStatus("ppStatus", ""); photoPendClear(); }
 (function () {
   var _ps = processScan;
   processScan = function (raw) {
@@ -2507,8 +2606,10 @@ function photoScan(file) {
   setOcrStatus("photoStatus", "");
   var done = function () { photoBusy = false; };
   fileToCanvasW(file, 2200).then(function (cv) {
+    lastThumb = makeThumb(cv); lastThumbT = Date.now(); photoPendStart();
     return decodeStill(cv).then(function (codes) {
       if (codes.length) {
+        photoPendClear();
         var pick = pickPhotoCode(codes), pay = parseBarcodePayload(pick), known = findByScan(rec(), pay.code) || findInOtherCars(pay.code);
         scanState.ocrSnap = (app.ocrAuto !== false && !known) ? cv : null;
         $("scanInput").value = pick; processScan(pick);
@@ -2700,7 +2801,7 @@ function processScan(raw) {
   var mode = scanMode(), qty = scanQtyVal(), r = rec();
   var it = findByScan(r, code);
   if (it) { hideRegForm(); applyScan(it, mode, qty); return; }
-  var other = isStockKey(app.activeCarNo) ? null : findInOtherCars(code);   /* 차종 재고에서 스캔할 때는 다른 차량으로 넘기지 않고 이 재고에 등록/입고 */
+  var other = isStockKey(app.activeCarNo) ? null : findInOtherVehicles(code);   /* 재고에 있는 품번은 다른 차량으로 넘기지 않고 '이미 가지고 있는 부품' 경고 후 등록 */   /* 차종 재고에서 스캔할 때는 다른 차량으로 넘기지 않고 이 재고에 등록/입고 */
   if (other && confirm("품번 " + code + " 은(는) 차량 " + other.carNo + " 에 등록돼 있습니다.\n해당 차량으로 전환해서 처리할까요?\n(취소 = 현재 차량 " + app.activeCarNo + " 에 신규 등록)")) {
     hideRegForm(); switchToCar(other.carNo, false); applyScan(findByScan(rec(), code) || other.item, mode, qty); return;
   }
