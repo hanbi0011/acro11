@@ -206,7 +206,7 @@ body.scanonly .showable{order:4}
 <div class="container">
  <div class="header">
  <div>
- <h1>부품 입출고 관리 시스템 v2 <span id="verTag" class="pill" style="vertical-align:middle">v16 · 재고그룹·확인대기</span></h1>
+ <h1>부품 입출고 관리 시스템 v2 <span id="verTag" class="pill" style="vertical-align:middle">v17 · 차량삭제</span></h1>
  <div class="sub">차량별 관리 · 공급처(청주 BYD / 대전 BYD / 대전 지프) · 구글 시트 저장 · 엑셀 실시간 새로고침 · 바코드 스캔 연동</div>
  </div>
  <div class="btn-group">
@@ -243,6 +243,12 @@ body.scanonly .showable{order:4}
   <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--text)"><input id="followScan" type="checkbox" style="width:auto;margin:0" /> 새 스캔이 들어오면 그 차량을 자동으로 열기</label></div>
  <div id="feedList"><div class="sub">폰에서 스캔하면 여기에 바로 표시됩니다. (다른 기기의 변경이 들어올 때마다 한 줄씩 쌓입니다)</div></div>
 </div>
+<div class="panel hidden" id="carDelPanel" style="border:2px solid #fca5a5">
+ <div class="panel-head-row"><h2>🗑 선택 차량 삭제</h2><button id="btnCarDelClose" class="small" type="button">닫기</button></div>
+ <div class="sub" style="margin:-4px 0 8px">삭제할 차량/차종 재고를 체크하세요. <b>부품 내역도 함께 삭제</b>되고 구글 시트에서도 지워지며, 연결된 다른 기기에서도 사라집니다. 되돌릴 수 없습니다.</div>
+ <div id="carDelList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-bottom:8px"></div>
+ <div class="btn-group"><button id="btnCarDelAll" class="small" type="button">전체 선택</button><button id="btnCarDelNone" class="small" type="button">선택 해제</button><button id="btnCarDelGo" class="small danger" type="button">선택한 차량 삭제</button></div>
+</div>
 <div class="panel hidden" id="pendingPanel">
  <div class="panel-head-row"><h2>📥 확인 대기 스캔 <span id="pendCnt" class="pill">0</span></h2></div>
  <div class="sub" style="margin:-4px 0 6px">폰에서 스캔했지만 아직 등록되지 않은 품번입니다. 부품명·단가를 확인/수정하고 <b>등록·처리</b>를 누르면 해당 차량에 반영됩니다. (폰에서 확인을 안 눌러도 됩니다)</div>
@@ -267,6 +273,7 @@ body.scanonly .showable{order:4}
  <button id="btnPullSheet" type="button">시트에서 불러오기</button>
  <button id="btnCopyExcelLink" type="button">엑셀용 CSV 링크 복사</button>
  <button id="btnDeleteEmptyCars" class="danger" type="button" title="부품이 하나도 없는 차량/차종 재고를 목록에서 삭제합니다">빈 차량 삭제</button>
+ <button id="btnDeleteCars" class="danger" type="button" title="체크한 차량/차종 재고를 부품까지 통째로 삭제합니다">🗑 선택 차량 삭제</button>
  <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--text)">실시간 갱신 <select id="pollSec" style="width:auto"><option value="2">2초 (가장 빠름)</option><option value="3">3초</option><option value="5">5초</option><option value="15">15초</option><option value="60">60초</option></select></label>
  <label class="chk"><input id="autoSync" type="checkbox" /> 변경 시 자동 저장 (공용 사용 시 켜 두세요)</label>
  <span id="syncStatus" class="status">동기화 상태: 대기</span>
@@ -324,7 +331,7 @@ body.scanonly .showable{order:4}
   <div class="panel" id="scanBar">
     <div class="row"><strong>📱 스캔</strong><span id="scanCnt" class="pill">오늘 0건</span><label class="pill" style="display:inline-flex;gap:4px;align-items:center;margin:0"><input id="camAuto" type="checkbox" style="width:auto;margin:0" /> 시작 시 실시간 카메라</label><select id="scanCarSel" style="flex:1;min-width:150px"></select><button id="btnScanList" class="small" type="button">📋 목록·삭제</button><button id="btnExitScanOnly" class="small" type="button">전체 화면</button></div>
     <div id="scanSyncLbl" class="sub">스캔하면 바로 구글 시트에 저장됩니다.</div>
-    <div class="sub" style="margin-top:4px">버전 v16 (재고 그룹 유지 · 확인 대기) · <a href="#" id="lnkRefreshApp">최신 버전으로 새로고침</a></div>
+    <div class="sub" style="margin-top:4px">버전 v17 (선택 차량 삭제) · <a href="#" id="lnkRefreshApp">최신 버전으로 새로고침</a></div>
   </div>
   <div class="panel scan-panel" id="scanPanel">
     <div class="panel-head-row">
@@ -1990,6 +1997,10 @@ function fbEmit(ev) {
 function fbApply(k, e) {
   if (!e || typeof e !== "object" || fbSeen[k]) return; fbSeen[k] = 1;
   if (e.dev === FB_DEV) return;                       /* 내가 보낸 것은 무시 */
+  if (e.t === "delcar") {                             /* 다른 기기에서 차량 삭제 */
+    if (!app.cars[e.car]) return; removeCar(e.car, false, true); ensureAtLeastOneCar(); persist(); syncInputs(); render();
+    pushFeed([{ ts: Date.now(), car: e.car, act: "차량 삭제", cls: "act-del", name: "(부품 전체)", code: "", st: "" }], null); return;
+  }
   var r = app.cars[e.car]; if (!r) return;           /* 이 기기에 없는 차량은 시트 갱신으로 받아옴 */
   if (r.dirty || syncTimers[e.car]) return;          /* 내 저장 대기 중이면 시트 갱신에 맡김(중복 방지) */
   var it = e.code ? findByScan(r, e.code) : null, act = "", cls = "act-in", st = "", name = e.name || (it && (it.koName || it.rawName)) || "";
@@ -2085,6 +2096,44 @@ function bindFbLogin() {
   };
 })();
 
+
+/* ================= 선택 차량 삭제 ================= */
+function removeCar(k, broadcast, localOnly) {
+  var r = app.cars[k]; if (!r) return;
+  (r.files || []).slice().forEach(function (fl) { idbDel(fl.id); });
+  delete app.cars[k]; app.deletedCars = app.deletedCars || {}; app.deletedCars[k] = nowSeoul();
+  delete orphanSet[k]; delete missCount[k]; delete scanOps[k]; delete mergeTries[k]; delete selected[k];
+  if (!localOnly) {
+    if (sheetConfigOk(true)) purgeFromSheet(k);
+    if (isStockKey(k)) fbDel("/groups/" + fbKeyOf(stockLabel(k)));
+    if (broadcast) fbEmit({ t: "delcar", car: k });
+  }
+}
+function openCarDel() {
+  var ks = Object.keys(app.cars).filter(function (k) { return !app.cars[k].placeholder; });
+  var box = $("carDelList");
+  box.innerHTML = ks.length ? ks.map(function (k) {
+    var r = app.cars[k], n = r.items.length;
+    return '<label style="display:flex;gap:8px;align-items:center;margin:0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--text);font-size:13px"><input type="checkbox" class="cdchk" data-k="' + escapeHtml(k) + '" style="width:auto;margin:0" /><span><b>' + escapeHtml(carDisplayName(k)) + '</b><br><span style="color:#6b7280">부품 ' + n + '건' + (k === app.activeCarNo ? " · 현재 열린 차량" : "") + "</span></span></label>";
+  }).join("") : '<div class="sub">삭제할 차량이 없습니다.</div>';
+  $("carDelPanel").classList.remove("hidden"); $("carDelPanel").scrollIntoView && $("carDelPanel").scrollIntoView();
+}
+function doCarDel() {
+  var ks = Array.prototype.map.call(document.querySelectorAll("#carDelList .cdchk:checked"), function (c) { return c.getAttribute("data-k"); }).filter(function (k) { return app.cars[k]; });
+  if (!ks.length) { alert("삭제할 차량을 체크하세요."); return; }
+  var parts = ks.reduce(function (a, k) { return a + app.cars[k].items.length; }, 0);
+  if (!confirm("다음 " + ks.length + "건을 삭제합니다 (부품 " + parts + "건 포함).\n\n" + ks.slice(0, 12).map(function (k) { return "- " + carDisplayName(k) + " (부품 " + app.cars[k].items.length + ")"; }).join("\n") + (ks.length > 12 ? "\n… 외 " + (ks.length - 12) + "건" : "") + "\n\n구글 시트와 연결된 다른 기기에서도 삭제되며 되돌릴 수 없습니다.\n계속할까요?")) return;
+  ks.forEach(function (k) { removeCar(k, true, false); });
+  ensureAtLeastOneCar(); persist(); syncInputs(); render(); $("carDelPanel").classList.add("hidden");
+  setStatus(ks.length + "건 삭제했습니다.", "ok");
+}
+function bindCarDel() {
+  $("btnDeleteCars").addEventListener("click", openCarDel);
+  $("btnCarDelClose").addEventListener("click", function () { $("carDelPanel").classList.add("hidden"); });
+  $("btnCarDelAll").addEventListener("click", function () { Array.prototype.forEach.call(document.querySelectorAll("#carDelList .cdchk"), function (c) { c.checked = true; }); });
+  $("btnCarDelNone").addEventListener("click", function () { Array.prototype.forEach.call(document.querySelectorAll("#carDelList .cdchk"), function (c) { c.checked = false; }); });
+  $("btnCarDelGo").addEventListener("click", doCarDel);
+}
 /* ================= 확인 대기 스캔(폰 → PC) · 차종 재고 공유 ================= */
 var pend = {}, pendEdit = {}, myPendKey = "", myPendSeen = false, myPendSnap = "", fbES2 = { pend: null, groups: null };
 function fbKeyOf(t) { return encodeURIComponent(String(t)).replace(/\./g, "%2E").replace(/\*/g, "%2A"); }
@@ -2269,7 +2318,7 @@ function diagShow(t) { $("diagOut").textContent = t; $("diagBox").classList.remo
 function sn(t, n) { return String(t == null ? "" : t).replace(/\s+/g, " ").slice(0, n || 160); }
 function runDiag() {
   var L = [], url = (app.sheetUrl || "").trim(), now = function () { return new Date().toLocaleTimeString("ko-KR", { hour12: false }); };
-  L.push("[점검 " + now() + "] 앱 버전: v16 · " + (IS_PHONE ? "휴대폰" : "PC") + " · " + (location.protocol === "https:" ? "https" : location.protocol) + " · " + location.host);
+  L.push("[점검 " + now() + "] 앱 버전: v17 · " + (IS_PHONE ? "휴대폰" : "PC") + " · " + (location.protocol === "https:" ? "https" : location.protocol) + " · " + location.host);
   L.push("주소: " + (url ? url.replace(/^(https:\/\/script\.google\.com\/macros\/s\/)(.{8}).*(\/\w+)$/, "$1$2…$3") : "(없음)") + (url === DEFAULT_URL ? " (앱 기본값과 같음)" : " (앱 기본값과 다름)"));
   L.push("토큰: " + (app.token ? app.token.length + "자 · 끝 4자리 " + app.token.slice(-4) : "없음") + (DEFAULT_TOKEN ? (app.token === DEFAULT_TOKEN ? " (앱 기본값과 같음)" : " (앱 기본값과 다름)") : "") + " · 자동 저장 " + (app.autoSync ? "켜짐" : "꺼짐"));
   L.push("마지막 오류: " + (syncHealth.err || "없음"));
@@ -2346,7 +2395,7 @@ function bindSyncHealth() {
   setInterval(function () { updateSyncBadge(); updateLive(); }, 3000); updateSyncBadge(); updateLive();
 }
 function bindRealtime() {
-  bindSyncHealth(); bindFbLogin(); bindPending(); fbStart();
+  bindSyncHealth(); bindFbLogin(); bindPending(); bindCarDel(); fbStart();
   $("btnRefreshApp").addEventListener("click", refreshApp);
   $("lnkRefreshApp").addEventListener("click", function (e) { e.preventDefault(); refreshApp(); });
   if (app.pollSecV !== 12) { app.pollSecV = 12; app.pollSec = 3; persist(); }      /* 기본 갱신 간격 3초 */
